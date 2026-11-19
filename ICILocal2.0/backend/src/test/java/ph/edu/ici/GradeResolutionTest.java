@@ -137,6 +137,9 @@ class GradeResolutionTest {
         assertThat(proposal.getBody()).containsEntry("status","grade_correction");
         assertThat(call(HttpMethod.POST,path(id)+"/complete",completion(1,0,91.25),registrarToken).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
         var created=request(grade);assertThat(created.getStatusCode()).as(created.toString()).isEqualTo(HttpStatus.CREATED);
+        assertThat((Map<String,Object>)created.getBody().get("evidence"))
+            .containsEntry("filename","assessment.pdf").containsEntry("mediaType","application/pdf")
+            .containsEntry("byteLength","%PDF-1.4\nFictional evidence".length()).doesNotContainKey("content");
         long correction=((Number)created.getBody().get("id")).longValue();String url="/api/academic/grade-corrections/"+correction;
         assertThat(request(grade).getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
         assertThat(call(HttpMethod.GET,url,null,otherTeacherToken).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);

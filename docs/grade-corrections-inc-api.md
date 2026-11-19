@@ -12,7 +12,7 @@ Each mutation takes the offering lock before its grade row, then the case or cor
 
 - `GET /api/academic/grade-corrections?status=pending&page=0&size=25`: authorized paginated queue. Status accepts pending/applied/rejected/all, size 1–100.
 - `POST /api/academic/grade-corrections`: assigned teacher multipart request, HTTP 201. Part `request` has Content-Type application/json and `{gradeId, gradeVersion, proposedValue, justification}`; part `evidence` contains the file. A submitted/finalized grade must be locked. There is at most one pending request per grade.
-- `GET /api/academic/grade-corrections/{id}`: request snapshot, version, original value/mark, proposed numeric value, recorded requester/reviewer/reason, current scoped grade and protected evidence URL.
+- `GET /api/academic/grade-corrections/{id}`: request snapshot, version, original value/mark, proposed numeric value, recorded requester/reviewer/reason, current scoped grade and protected evidence URL. The `evidence` object provides `filename`, `mediaType` and `byteLength` when an attachment exists (otherwise null); it never includes file bytes.
 - `GET /api/academic/grade-corrections/{id}/evidence`: scoped attachment download with `nosniff` and `no-store`. No arbitrary path/key is accepted.
 - `POST /api/academic/grade-corrections/{id}/review`: Registrar `{version, gradeVersion, decision: "approve"|"reject", reason}`.
 
