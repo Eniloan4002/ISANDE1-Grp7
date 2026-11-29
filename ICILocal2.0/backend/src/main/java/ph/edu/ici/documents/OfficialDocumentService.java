@@ -92,11 +92,12 @@ public class OfficialDocumentService {
      */
     private List<Map<String,Object>> policyChecks(Map<String,Object> enrollment,String number){
         var checks=new ArrayList<Map<String,Object>>();
-        for(var p:db.queryForList("SELECT document_type,so_required,so_prefix,so_max_length FROM official_document_policies WHERE campus_id=? AND program_id=? ORDER BY document_type",num(enrollment,"campus_id"),num(enrollment,"program_id"))){
+        for(var p:db.queryForList("SELECT document_type,so_required,so_prefix,so_max_length,approved_at FROM official_document_policies WHERE campus_id=? AND program_id=? ORDER BY document_type",num(enrollment,"campus_id"),num(enrollment,"program_id"))){
             var check=new LinkedHashMap<String,Object>();check.put("documentType",p.get("document_type"));check.put("required",p.get("so_required"));
             String prefix=p.get("so_prefix").toString();long max=num(p,"so_max_length");
             String rule="The SO number must start with \""+prefix+"\" and be at most "+max+" characters.";
-            if(!Boolean.TRUE.equals(p.get("so_required"))){check.put("status","NOT_REQUIRED");check.put("message","An SO is not required for this document type.");}
+            if(p.get("approved_at")==null){check.put("status","POLICY_UNAPPROVED");check.put("message","Registrar approval is pending for this document policy.");}
+            else if(!Boolean.TRUE.equals(p.get("so_required"))){check.put("status","NOT_REQUIRED");check.put("message","An SO is not required for this document type.");}
             else if(number==null){check.put("status","MISSING");check.put("message","An SO is required before this document can be issued. "+rule);}
             else if(soMatchesPolicy(number,prefix,max)){check.put("status","OK");check.put("message","The SO number matches the document policy.");}
             else{check.put("status","FORMAT_MISMATCH");check.put("message","The SO number does not match the document policy. "+rule);}
