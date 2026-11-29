@@ -65,8 +65,12 @@ describe('Official documents screen', () => {
     await waitFor(() => expect(docs.verifyDocument).toHaveBeenLastCalledWith(expect.objectContaining({ enrollmentIds: [101] })));
   });
 
-  it('records an SO number and runs verification again', async () => {
-    docs.saveSpecialOrder.mockResolvedValue({ enrollment_id: 101, number: 'SO-2026-1', issued_on: '2026-06-01', issuing_authority: 'DepEd Region X', version: 0, policyChecks: [] });
+  it('records an SO number, shows pending policy approval, and verifies again', async () => {
+    docs.saveSpecialOrder.mockResolvedValue({ enrollment_id: 101, number: 'SO-2026-1', issued_on: '2026-06-01', issuing_authority: 'DepEd Region X', version: 0, policyChecks: [{
+      documentType: 'FORM137',
+      status: 'POLICY_UNAPPROVED',
+      message: 'Registrar approval is pending for this document policy.',
+    }] });
     await pickStudent();
     await screen.findByRole('list', { name: 'Blocking reasons' });
     const calls = docs.verifyDocument.mock.calls.length;
@@ -78,6 +82,7 @@ describe('Official documents screen', () => {
     fireEvent.click(form.getByRole('button', { name: 'Save SO' }));
     await waitFor(() => expect(docs.saveSpecialOrder).toHaveBeenCalledWith(101, { version: -1, number: 'SO-2026-1', issuedOn: '2026-06-01', issuingAuthority: 'DepEd Region X' }));
     expect(await screen.findByText('SO SO-2026-1')).toBeInTheDocument();
+    expect(screen.getByText(/registrar approval is pending for this document policy/i)).toBeInTheDocument();
     await waitFor(() => expect(docs.verifyDocument.mock.calls.length).toBeGreaterThan(calls));
   });
 
