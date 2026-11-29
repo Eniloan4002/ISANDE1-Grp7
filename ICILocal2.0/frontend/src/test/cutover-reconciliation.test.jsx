@@ -124,6 +124,24 @@ describe('Cutover reconciliation', () => {
     expect(screen.queryByText(/^Batch #11 .* is signed off\.$/)).not.toBeInTheDocument();
   });
 
+  it('keeps the refusal message when the reload brings a newer batch version', async () => {
+    reconciliation.signOffBatch.mockRejectedValueOnce(Object.assign(new Error('The batch changed since you loaded it. Reload before signing off.'), { status: 409 }));
+    reconciliation.loadReconciliation
+      .mockResolvedValueOnce(summary())
+      .mockResolvedValueOnce(summary([batch(11, { version: 4, importedCount: 118, unimportedCount: 2 }), blocked, signed]));
+    renderScreen();
+    await screen.findByText('students-11.csv');
+    fireEvent.click(screen.getByRole('button', { name: 'Review and sign off batch #11' }));
+    const drawer = await screen.findByRole('dialog', { name: 'Batch #11' });
+    fireEvent.click(within(drawer).getByRole('checkbox'));
+    fireEvent.click(within(drawer).getByRole('button', { name: 'Sign off batch' }));
+    await waitFor(() => expect(reconciliation.loadReconciliation).toHaveBeenCalledTimes(2));
+    // The form was remounted for version 4, with the new numbers and the server's message still showing.
+    expect(await within(drawer).findByText('118')).toBeInTheDocument();
+    expect(within(drawer).getByRole('alert')).toHaveTextContent('The batch changed since you loaded it.');
+    expect(within(drawer).getByRole('checkbox')).not.toBeChecked();
+  });
+
   it('filters by sign-off state, source and campus', async () => {
     renderScreen();
     await screen.findByText('students-11.csv');

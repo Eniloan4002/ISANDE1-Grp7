@@ -42,7 +42,7 @@ function reviewLink(batch) {
   return null;
 }
 
-function SignOffForm({ batch, onSignedOff }) {
+function SignOffForm({ batch, refusal, onSignedOff, onRefused }) {
   const noteId = useId();
   const [note, setNote] = useState('');
   const [confirmed, setConfirmed] = useState(false);
@@ -53,13 +53,17 @@ function SignOffForm({ batch, onSignedOff }) {
     event.preventDefault();
     setBusy(true);
     setError('');
+    onRefused('');
     try {
       await signOffBatch(batch.id, { version: batch.version, expectedImportedCount: batch.importedCount, note });
       onSignedOff(batch, false);
     } catch (failure) {
-      setError(failure.message || 'The batch could not be signed off.');
-      // A refusal usually means the batch changed, so show the server's current numbers.
-      if (failure.status === 409) onSignedOff(batch, true);
+      const message = failure.message || 'The batch could not be signed off.';
+      if (failure.status === 409) {
+        // The batch changed, so the reload below remounts this form. Keep the message in the parent so it survives.
+        onRefused(message);
+        onSignedOff(batch, true);
+      } else setError(message);
     } finally {
       setBusy(false);
     }
@@ -75,12 +79,12 @@ function SignOffForm({ batch, onSignedOff }) {
       <input type="checkbox" checked={confirmed} disabled={busy} onChange={event => setConfirmed(event.target.checked)} />
       <span>I checked that all {count(batch.sourceCount)} legacy source rows are imported. Signing off records my name and the time, and cannot be undone.</span>
     </label>
-    {error && <div className="notice notice-error" role="alert">{error}</div>}
+    {(error || refusal) && <div className="notice notice-error" role="alert">{error || refusal}</div>}
     <Button type="submit" disabled={!confirmed || busy}>{busy ? 'Signing off…' : 'Sign off batch'}</Button>
   </form>;
 }
 
-function BatchDrawer({ batch, userId, onClose, onSignedOff }) {
+function BatchDrawer({ batch, userId, refusal, onClose, onSignedOff, onRefused }) {
   const link = batch ? reviewLink(batch) : null;
   const isGrades = batch?.sourceType === 'legacy_grade_matrix_csv';
   return <Drawer open={Boolean(batch)} onClose={onClose} title={batch ? `Batch #${batch.id}` : ''}>
@@ -125,7 +129,7 @@ function BatchDrawer({ batch, userId, onClose, onSignedOff }) {
         {batch.status === 'reconciled'
           ? <p>Signed off by {batch.signedOffBy != null && String(batch.signedOffBy) === String(userId) ? 'you' : `staff account #${batch.signedOffBy ?? '—'}`} on {formatTime(batch.signedOffAt)}.</p>
           : batch.canSignOff
-            ? <SignOffForm key={`${batch.id}-${batch.version}`} batch={batch} onSignedOff={onSignedOff} />
+            ? <SignOffForm key={`${batch.id}-${batch.version}`} batch={batch} refusal={refusal} onSignedOff={onSignedOff} onRefused={onRefused} />
             : <p className="ac-muted">This batch cannot be signed off until every discrepancy is resolved. Correct the rows and upload them as a new batch.</p>}
       </section>
     </div>}
@@ -142,6 +146,7 @@ export default function CutoverReconciliation() {
   const [summary, setSummary] = useState({ status: 'loading', data: null, error: '' });
   const [selectedId, setSelectedId] = useState(null);
   const [notice, setNotice] = useState('');
+  const [refusal, setRefusal] = useState('');
 
   useEffect(() => {
     const controller = new AbortController();
@@ -177,6 +182,7 @@ export default function CutoverReconciliation() {
   const totals = data?.totals ?? {};
 
   function signedOff(batch, refused) {
+    if (!refused) setRefusal('');
     if (!refused) setNotice(`Batch #${batch.id} (${batch.sourceName}) is signed off.`);
     setRevision(value => value + 1);
   }
@@ -190,7 +196,7 @@ export default function CutoverReconciliation() {
 
     <section className="panel" aria-label="Reconciliation filters">
       <div className="ac-filters">
-        <label>Campus<select value={campusId} onChange={event => { setCampusId(event.target.value); setSelectedId(null); }}>
+        <label>Campus<select value={campusId} onChange={event => { setCampusId(event.target.value); setSelectedId(null); setRefusal(''); }}>
           <option value="">All campuses in my scope</option>
           {campuses.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
         </select></label>
@@ -249,7 +255,7 @@ export default function CutoverReconciliation() {
                 <td data-label="Status"><BatchStatus batch={batch} /></td>
                 <td data-label="Actions"><div className="ac-actions">
                   <Button variant={batchState(batch) === 'ready' ? 'primary' : 'secondary'} aria-label={`${batchState(batch) === 'ready' ? 'Review and sign off' : 'Review'} batch #${batch.id}`}
-                    onClick={() => { setNotice(''); setSelectedId(batch.id); }}>
+                    onClick={() => { setNotice(''); setRefusal(''); setSelectedId(batch.id); }}>
                     {batchState(batch) === 'ready' ? 'Sign off' : 'Review'}
                   </Button>
                 </div></td>
@@ -259,6 +265,6 @@ export default function CutoverReconciliation() {
       </section>
     </>}
 
-    <BatchDrawer batch={selected} userId={user?.userId} onClose={() => setSelectedId(null)} onSignedOff={signedOff} />
+    <BatchDrawer batch={selected} userId={user?.userId} refusal={refusal} onClose={() => { setSelectedId(null); setRefusal(''); }} onSignedOff={signedOff} onRefused={setRefusal} />
   </div>;
 }
