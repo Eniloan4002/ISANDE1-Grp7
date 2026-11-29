@@ -130,6 +130,13 @@ describe('Academic History master-detail (ICI2-103)', () => {
     expect(screen.getByRole('heading', { name: 'No application linked' })).toBeInTheDocument();
   });
 
+  it('ignores a studentId that is not a plain number instead of requesting it', async () => {
+    show('/academic/registrar-records?studentId=1/../../admin');
+    expect(await screen.findByRole('heading', { name: 'Select a student' })).toBeInTheDocument();
+    await waitFor(() => expect(listCalls().length).toBeGreaterThan(0));
+    expect(apiRequest.mock.calls.some(([path]) => path.includes('..'))).toBe(false);
+  });
+
   it('shows the server message when a record cannot be loaded', async () => {
     apiRequest.mockImplementation(async path => {
       if (path.startsWith('/api/academic/history/students?')) return { items: students, total: 2 };

@@ -242,7 +242,9 @@ function StudentRecord({ studentId, tab, onTab }) {
 
 export default function AcademicHistory() {
   const [params, setParams] = useSearchParams();
-  const selected = params.get('studentId') ?? '';
+  // The id goes into an API path, so anything but digits is treated as no selection.
+  const requested = params.get('studentId') ?? '';
+  const selected = /^\d+$/.test(requested) ? requested : '';
   const tab = TABS.some(item => item.id === params.get('tab')) ? params.get('tab') : 'grades';
   const detail = useRef(null);
   function select(id) {
