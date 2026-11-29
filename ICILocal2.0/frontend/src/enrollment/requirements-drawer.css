@@ -34,7 +34,8 @@ dialog.ui-drawer.rq-drawer { width: min(560px, 100%); }
 .rq-edit { min-height: 32px; height: 32px; padding: 0 12px; }
 .rq-note { margin: 6px 0 0; color: var(--ink-2); font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .rq-form { display: grid; gap: 8px; margin-top: 10px; }
-.rq-form label { display: grid; gap: 4px; color: var(--ink-2); font-size: 12px; font-weight: 600; }
+.rq-field { display: grid; gap: 4px; }
+.rq-form label { color: var(--ink-2); font-size: 12px; font-weight: 600; }
 .rq-form select { height: 36px; padding: 0 8px; }
 .rq-form textarea { width: 100%; box-sizing: border-box; padding: 8px; font: inherit; resize: vertical; }
 .rq-form-actions { display: flex; gap: 8px; }

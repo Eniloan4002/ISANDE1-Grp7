@@ -1,6 +1,6 @@
 // ICI2-98: the requirements checklist as a right-hand drawer. Credentials are edited inline and follow-up contacts
 // open in a popover, so no modal is ever stacked on another one.
-import { useRef, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { Failure, History, useResource } from '../EnrollmentWorkspace.jsx';
 import { Button, Drawer, Popover, ProgressMeter, StatusChip } from '../ui/components.jsx';
@@ -19,6 +19,7 @@ function CredentialRow({ item, applicationId, onSaved }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const editButton = useRef(null);
+  const fieldId = useId();
 
   function stop() {
     setEditing(false);
@@ -55,14 +56,17 @@ function CredentialRow({ item, applicationId, onSaved }) {
     </div>
     {!editing && item.notes && <p className="rq-note">{item.notes}</p>}
     {editing && <form className="rq-form" onSubmit={save} onKeyDown={event => { if (event.key === 'Escape' && !busy) { event.stopPropagation(); event.preventDefault(); stop(); } }}>
-      <label>Status: {item.code}
-        <select autoFocus value={status} disabled={busy} onChange={event => setStatus(event.target.value)}>
+      {/* Separate label and control (not nested) so the label's text is exactly "Status: PSA" for assistive tech and tests. */}
+      <div className="rq-field">
+        <label htmlFor={`${fieldId}-status`}>Status: {item.code}</label>
+        <select id={`${fieldId}-status`} autoFocus value={status} disabled={busy} onChange={event => setStatus(event.target.value)}>
           {statusOptions.map(value => <option key={value} value={value}>{label(value)}</option>)}
         </select>
-      </label>
-      <label>Verification notes: {item.code}
-        <textarea rows={2} maxLength={2000} value={notes} disabled={busy} onChange={event => setNotes(event.target.value)} />
-      </label>
+      </div>
+      <div className="rq-field">
+        <label htmlFor={`${fieldId}-notes`}>Verification notes: {item.code}</label>
+        <textarea id={`${fieldId}-notes`} rows={2} maxLength={2000} value={notes} disabled={busy} onChange={event => setNotes(event.target.value)} />
+      </div>
       <Failure error={error} />
       <div className="rq-form-actions">
         <Button type="submit" disabled={busy} aria-label={`Save ${item.code}`}>{busy ? 'Saving…' : 'Save'}</Button>
