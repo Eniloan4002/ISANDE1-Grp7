@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import GradeFinalization from '../academic/GradeFinalization.jsx';
-import { createGradingLocksMock } from '../academic/gradeFinalizationApi.js';
 import { pages } from '../routes/routeConfig.js';
 import * as api from '../academic/gradeFinalizationApi.js';
 
@@ -31,6 +30,8 @@ HTMLDialogElement.prototype.close ??= function close() {
 
 const partialScope = {
   id: 'scope-1',
+  version: 3,
+  term: 'First term',
   academicYear: '2026–2027',
   gradingPeriod: 'Quarter 1',
   gradeLevel: 'Grade 11',
@@ -113,21 +114,18 @@ describe('Grade Finalization revamp (ICI2-102)', () => {
     expect(pages.find(page => page.path === '/academic/finalize-grades').allowedRoles).toEqual(['registrar']);
   });
 
-  it('renders the compact scope bar, small not-yet-enforced chip, summary tiles, and readiness-by-subject states', async () => {
+  it('renders the scope bar, summary tiles, and readiness-by-subject states', async () => {
     renderPage();
     expect(await screen.findByRole('heading', { name: 'Grade Finalization' })).toBeInTheDocument();
 
-    // Large MOCK DATA banner removed; small chip kept
-    expect(screen.queryByText('MOCK DATA')).not.toBeInTheDocument();
-    expect(screen.getByText('Not yet enforced')).toBeInTheDocument();
     expect(screen.getByText('Open')).toBeInTheDocument();
 
     // Summary tiles
     const summary = screen.getByLabelText('Finalization summary');
     expect(within(summary).getByText('Subjects approved')).toBeInTheDocument();
     expect(within(summary).getByText('1 / 3')).toBeInTheDocument();
-    expect(within(summary).getByText('Students with all grades')).toBeInTheDocument();
-    expect(within(summary).getByText('10 / 20')).toBeInTheDocument();
+    expect(within(summary).getByText('Submitted grades')).toBeInTheDocument();
+    expect(within(summary).getByText('50 / 60')).toBeInTheDocument();
     expect(within(summary).getByText('Blocking finalization')).toBeInTheDocument();
 
     // Readiness by subject table
@@ -169,7 +167,7 @@ describe('Grade Finalization revamp (ICI2-102)', () => {
     const lockDialog = screen.getByRole('dialog', { name: 'Lock grade submissions?' });
     expect(lockDialog).toHaveTextContent('2026–2027 / Quarter 1 / Grade 11 / 11-STEM-A');
     fireEvent.click(screen.getByRole('button', { name: 'Confirm lock' }));
-    await waitFor(() => expect(api.lockGradingSubmissions).toHaveBeenCalledWith(partialScope.id, 'R. Santos'));
+    await waitFor(() => expect(api.lockGradingSubmissions).toHaveBeenCalledWith(partialScope.id, 3));
 
     // Reopen requires a non-blank reason
     fireEvent.click(await screen.findByRole('button', { name: 'Reopen submissions' }));
@@ -187,7 +185,7 @@ describe('Grade Finalization revamp (ICI2-102)', () => {
       expect(api.reopenGradingSubmissions).toHaveBeenCalledWith(
         partialScope.id,
         'Physics teacher requested late grade correction',
-        'R. Santos'
+        3
       )
     );
   });
@@ -214,7 +212,7 @@ describe('Grade Finalization revamp (ICI2-102)', () => {
     expect(dialog).toHaveTextContent('2026–2027 / Quarter 1 / Grade 11 / 11-STEM-A');
     fireEvent.click(screen.getByRole('button', { name: 'Confirm finalize' }));
 
-    await waitFor(() => expect(api.finalizeGradingScope).toHaveBeenCalledWith(readyScope.id, 'R. Santos'));
+    await waitFor(() => expect(api.finalizeGradingScope).toHaveBeenCalledWith(readyScope.id, 3));
     expect(await screen.findByText('Grades finalized and locked for this section and grading period.')).toBeInTheDocument();
   });
 
@@ -235,40 +233,10 @@ describe('Grade Finalization revamp (ICI2-102)', () => {
       expect(api.updateGradingDeadline).toHaveBeenCalledWith(
         partialScope.id,
         new Date('2026-12-02T09:30').toISOString(),
-        'R. Santos'
+        3
       )
     );
     expect(await screen.findByText('Submission deadline saved.')).toBeInTheDocument();
   });
 
-  it('enforces approval gate and reopen reason in the mock adapter', async () => {
-    const now = Date.parse('2026-11-18T00:00:00.000Z');
-    const mock = createGradingLocksMock({ clock: () => now });
-
-    // Scope with unapproved subjects cannot finalize
-    await expect(mock.finalizeScope('scope-2026-2027-q1-grade11-stem-a', 'R. Santos')).rejects.toThrow(/unapproved/i);
-
-    // Lock, reject blank reopen reason, then reopen with reason
-    const locked = await mock.lockSubmissions('scope-2026-2027-q1-grade11-stem-b', 'R. Santos');
-    expect(locked.lockedAt).toBeTruthy();
-    expect(locked.finalizedAt).toBeNull();
-    await expect(mock.reopenSubmissions('scope-2026-2027-q1-grade11-stem-b', '   ', 'R. Santos')).rejects.toThrow(
-      /reason/i
-    );
-    const reopened = await mock.reopenSubmissions(
-      'scope-2026-2027-q1-grade11-stem-b',
-      'Allow final check',
-      'R. Santos'
-    );
-    expect(reopened.lockedAt).toBeNull();
-    expect(reopened.history[0].action).toContain('Allow final check');
-
-    // All-approved scope can finalize and cannot be finalized twice or reopened afterward
-    const finalized = await mock.finalizeScope('scope-2026-2027-q1-grade11-stem-b', 'R. Santos');
-    expect(finalized.finalizedAt).toBeTruthy();
-    await expect(mock.finalizeScope('scope-2026-2027-q1-grade11-stem-b', 'R. Santos')).rejects.toThrow(/already finalized/i);
-    await expect(mock.reopenSubmissions('scope-2026-2027-q1-grade11-stem-b', 'Too late', 'R. Santos')).rejects.toThrow(
-      /cannot be reopened/i
-    );
-  });
 });

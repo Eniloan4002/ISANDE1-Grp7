@@ -150,6 +150,31 @@ class GradingWindowTest {
                 "sectionId",section,"subjectId",newSubject,"teacherId",teacher),registrarToken).getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
     }
 
+    @Test void approvesCurrentGradeRevisionAndReopensOnlyBeforeFinalization(){
+        String approve=windowPath()+"/classes/"+classId+"/approve";
+        assertThat(call(HttpMethod.POST,approve,change(0),registrarToken).getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(call(HttpMethod.POST,approve,change(0),teacherToken).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        submitAll();
+        assertThat(call(HttpMethod.POST,windowPath()+"/finalize-approved",change(0),registrarToken).getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        var approved=call(HttpMethod.POST,approve,change(0),registrarToken);
+        assertThat(approved.getStatusCode()).as(approved.toString()).isEqualTo(HttpStatus.OK);
+        assertThat(((List<Map>)approved.getBody().get("classes")).getFirst()).containsEntry("approved",true);
+        assertThat(call(HttpMethod.POST,windowPath()+"/lock",change(1),registrarToken).getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(call(HttpMethod.POST,windowPath()+"/reopen",change(1),registrarToken).getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        var reopened=call(HttpMethod.POST,windowPath()+"/reopen",change(2),registrarToken);
+        assertThat(reopened.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(window(reopened)).containsEntry("status","open").containsEntry("version",3);
+        assertThat((List<Map>)reopened.getBody().get("history")).extracting(row->row.get("action"))
+            .contains("Submissions reopened","Submissions locked");
+        db.update("UPDATE grades SET version=version+1 WHERE class_id=? AND enrollment_id=?",classId,e1);
+        assertThat(call(HttpMethod.POST,windowPath()+"/finalize-approved",change(3),registrarToken).getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(call(HttpMethod.POST,approve,change(3),registrarToken).getStatusCode()).isEqualTo(HttpStatus.OK);
+        var finalized=call(HttpMethod.POST,windowPath()+"/finalize-approved",change(4),registrarToken);
+        assertThat(finalized.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(window(finalized)).containsEntry("status","finalized");
+        assertThat(call(HttpMethod.POST,windowPath()+"/reopen",change(5),registrarToken).getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+    }
+
     @Test void oneIncompleteClassPreventsPartialSectionFinalization(){
         submitAll();
         long subject2=db.queryForObject("INSERT INTO subjects(code,name) VALUES (?,'Other Subject') RETURNING id",Long.class,"OTHER"+suffix());

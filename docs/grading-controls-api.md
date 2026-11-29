@@ -1,6 +1,6 @@
 # ICI2-25: section grading controls
 
-Backend implementation based on GitHub main `b6eb6f6`. The existing teacher grade API remains in place. These endpoints add Registrar controls; there is no new Registrar frontend screen in this change.
+The Registrar Grade Finalization screen uses these section controls alongside the teacher grade API.
 
 ## Authorization and scope
 
@@ -9,7 +9,7 @@ All control routes require a current `grades.review` grant at the section's camp
 ## Read endpoints
 
 - `GET /api/academic/grading-windows`: paginated section/period directory. Optional filters: `campusId`, `termId`, `sectionId`, `gradingPeriodId`, exact `gradeLevel`; `page` starts at 0, `size` is 1–100. Response: `items`, `total`, `page`, `size`.
-- `GET /api/academic/sections/{sectionId}/grading-periods/{periodId}/window`: response has `window` and `classes`. Classes contain class/subject identifiers, active roster count, submitted count and finalized count. The period must belong to the section's term.
+- `GET /api/academic/sections/{sectionId}/grading-periods/{periodId}/window`: response has `window`, `classes`, and the latest 50 `history` events. Classes include teacher, active roster counts, submitted and finalized counts, incomplete counts, and approval state. The period must belong to the section's term.
 
 `window` contains section/campus/term/period identifiers, deadline, manual lock and finalization timestamps/actors, last reason, version and section policy status (`open`, `locked`, `finalized`). An unconfigured policy has version 0. Legacy per-class grading windows remain additional restrictions; section status does not override those class policies.
 
@@ -25,13 +25,19 @@ All control routes require a current `grades.review` grant at the section's camp
 }
 ```
 
-The deadline is an offset-aware ISO timestamp and must be in the future (database clock); a past or present deadline returns 400. To close grading now, use the lock action, which records `lockedAt`/`lockedBy`. Once the deadline has elapsed, or a manual lock/finalization exists, this endpoint cannot reopen the section by extending it. Before cutoff a versioned deadline edit is allowed. No reopen endpoint or implicit unlock is provided; post-lock changes belong to the separate correction workflow.
+The deadline is an offset-aware ISO timestamp and must be in the future (database clock); a past or present deadline returns 400. To close grading now, use the lock action, which records `lockedAt`/`lockedBy`. Once the deadline has elapsed, or a manual lock/finalization exists, this endpoint cannot reopen the section by extending it. Before cutoff a versioned deadline edit is allowed. Use the explicit reopen action to clear a deadline or manual section lock before finalization.
 
 `POST /api/academic/sections/{sectionId}/grading-periods/{periodId}/lock`
 
+`POST /api/academic/sections/{sectionId}/grading-periods/{periodId}/reopen`
+
+`POST /api/academic/sections/{sectionId}/grading-periods/{periodId}/classes/{classId}/approve`
+
+`POST /api/academic/sections/{sectionId}/grading-periods/{periodId}/finalize-approved`
+
 `POST /api/academic/sections/{sectionId}/grading-periods/{periodId}/finalize`
 
-Both accept:
+These actions accept:
 
 ```json
 {
@@ -42,7 +48,11 @@ Both accept:
 
 Use the version from the latest read response; 0 means no section policy exists. A successful policy mutation increments its version. Missing/invalid fields return 400; stale versions, repeated terminal actions and invalid state transitions return 409. Every reason must contain non-whitespace text and be at most 2,000 characters.
 
-Manual lock freezes teacher draft saves and submission without requiring submitted grades. Finalization additionally requires at least one configured class and at least one active student in each class roster. All active roster grades must be submitted or already finalized. Any missing/draft grade or empty configured class rejects the whole operation with 409; there are no partial changes. Success finalizes submitted active-roster grades and locks the section/period atomically. Numeric values and INC/NG/DRP marks are retained; grade versions increment. Repeated finalization is rejected, preventing duplicate grade-version increments.
+Manual lock freezes teacher draft saves and submission. Reopening clears the section cutoff and manual lock. Class-level locks and existing submitted grades retain their state. A finalized section cannot reopen.
+
+Approving a class records the registrar against the current active roster and grade revision. A roster or grade change invalidates that approval. The Grade Finalization screen uses `finalize-approved`, which requires current approval for each active subject and at least one active roster. The existing `finalize` endpoint continues to enforce submission readiness for existing API callers.
+
+Both finalization routes require complete submissions from active rosters. Empty offerings are skipped and returned in `skippedClasses`. Finalization and the section lock are atomic. Numeric values and INC/NG/DRP marks are retained, and grade versions increment.
 
 Section enrollment and subject-class membership are distinct. This service validates configured active class rosters. Creating a class offering (`POST /api/academic/class-offerings`) adds every active (provisional or enrolled) student of that section and term to the class roster. Students who join the section later are added with `POST /api/academic/class-offerings/{id}/members/sync?academicYearId=&termId=` (requires `enrollment.manage`; safe to repeat; the response includes `addedMembers`). Per-subject membership changes are described in "Per-subject class membership (ICI2-94)" below. This service does not close enrollment. New subject offerings are rejected for a section with any finalized period, avoiding a new ungradable subject beneath an already-finalized section.
 
