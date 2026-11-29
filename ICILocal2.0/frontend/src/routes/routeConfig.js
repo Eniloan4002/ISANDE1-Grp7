@@ -108,7 +108,7 @@ export const roleSections = [
       { path: '/administration/audit-log', label: 'Audit Log' },
     ] }, { label: 'Data Migration', pages: [
       { path: '/migration/legacy-imports', label: 'Legacy Import Review' },
-        { path: '/migration/reconciliation', label: 'Cutover Reconciliation' },
+      { path: '/migration/reconciliation', label: 'Cutover Reconciliation' },
     ] }],
   },
 ];
