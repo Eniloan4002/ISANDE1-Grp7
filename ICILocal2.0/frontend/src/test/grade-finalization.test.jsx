@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import GradeFinalization from '../academic/GradeFinalization.jsx';
 import { createGradingLocksMock } from '../academic/gradeFinalizationApi.js';
 import { pages } from '../routes/routeConfig.js';
@@ -11,106 +11,264 @@ vi.mock('../academic/gradeFinalizationApi.js', async importOriginal => ({
   listGradingScopes: vi.fn(),
   getGradingScope: vi.fn(),
   updateGradingDeadline: vi.fn(),
-  finalizeAndLockScope: vi.fn(),
+  approveSubjectOffering: vi.fn(),
+  lockGradingSubmissions: vi.fn(),
+  reopenGradingSubmissions: vi.fn(),
+  finalizeGradingScope: vi.fn(),
 }));
 
-afterEach(() => { cleanup(); vi.clearAllMocks(); });
-HTMLDialogElement.prototype.showModal ??= function showModal() { this.open = true; };
-HTMLDialogElement.prototype.close ??= function close() { this.open = false; };
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+});
 
-const scope = {
-  id: 'scope-1', academicYear: '2026–2027', gradingPeriod: 'Quarter 1', gradeLevel: 'Grade 11', section: '11-STEM-A',
-  deadline: '2026-12-01T09:00:00.000Z', lockedAt: null, lockedBy: null, lockReason: null, history: [],
+HTMLDialogElement.prototype.showModal ??= function showModal() {
+  this.open = true;
+};
+HTMLDialogElement.prototype.close ??= function close() {
+  this.open = false;
+};
+
+const partialScope = {
+  id: 'scope-1',
+  academicYear: '2026–2027',
+  gradingPeriod: 'Quarter 1',
+  gradeLevel: 'Grade 11',
+  section: '11-STEM-A',
+  deadline: '2026-12-01T09:00:00.000Z',
+  lockedAt: null,
+  lockedBy: null,
+  lockReason: null,
+  finalizedAt: null,
+  finalizedBy: null,
+  history: [],
   offerings: [
-    { id: 'a', subject: 'Mathematics', teacher: 'Michael Reyes', submissionStatus: 'Submitted', submittedRecords: 20, totalRecords: 20, unresolvedInc: 0, finalizedGradeRecords: 20, finalizedIncRecords: 0, unsubmittedRecords: 0 },
-    { id: 'b', subject: 'Physics', teacher: 'Angela Lim', submissionStatus: 'In progress', submittedRecords: 10, totalRecords: 20, unresolvedInc: 1, finalizedGradeRecords: 0, finalizedIncRecords: 0, unsubmittedRecords: 10 },
+    {
+      id: 'a',
+      subject: 'Mathematics',
+      teacher: 'Michael Reyes',
+      submittedRecords: 20,
+      totalRecords: 20,
+      unresolvedInc: 0,
+      approved: true,
+      readinessState: 'Approved',
+    },
+    {
+      id: 'b',
+      subject: 'Oral Communication',
+      teacher: 'Angela Lim',
+      submittedRecords: 20,
+      totalRecords: 20,
+      unresolvedInc: 1,
+      approved: false,
+      readinessState: 'Needs approval',
+    },
+    {
+      id: 'c',
+      subject: 'Physics',
+      teacher: 'Carlo Bautista',
+      submittedRecords: 10,
+      totalRecords: 20,
+      unresolvedInc: 0,
+      approved: false,
+      readinessState: 'Waiting on teacher',
+    },
   ],
 };
 
-function renderPage(selectedScope = scope) {
+const readyScope = {
+  ...partialScope,
+  offerings: [
+    {
+      id: 'a',
+      subject: 'Mathematics',
+      teacher: 'Michael Reyes',
+      submittedRecords: 20,
+      totalRecords: 20,
+      unresolvedInc: 0,
+      approved: true,
+      readinessState: 'Approved',
+    },
+    {
+      id: 'b',
+      subject: 'Oral Communication',
+      teacher: 'Angela Lim',
+      submittedRecords: 20,
+      totalRecords: 20,
+      unresolvedInc: 0,
+      approved: true,
+      readinessState: 'Approved',
+    },
+  ],
+};
+
+function renderPage(selectedScope = partialScope) {
   api.listGradingScopes.mockResolvedValue({ items: [selectedScope] });
   api.getGradingScope.mockResolvedValue(selectedScope);
   return render(<GradeFinalization />);
 }
 
-describe('Grade Finalization mock workflow', () => {
+describe('Grade Finalization revamp (ICI2-102)', () => {
   it('keeps the route Registrar-only', () => {
     expect(pages.find(page => page.path === '/academic/finalize-grades').allowedRoles).toEqual(['registrar']);
   });
 
-  it('shows the scope, warnings, and section-level submission rows', async () => {
+  it('renders the compact scope bar, small not-yet-enforced chip, summary tiles, and readiness-by-subject states', async () => {
     renderPage();
     expect(await screen.findByRole('heading', { name: 'Grade Finalization' })).toBeInTheDocument();
-    expect(screen.getByText('Select an academic year, grading period, grade level, and section to manage grade submissions and finalization.')).toBeInTheDocument();
-    expect(screen.getByText('Set the deadline for teachers to submit grades for all subjects under the selected section and grading period.')).toBeInTheDocument();
-    expect(screen.getByText(/warnings only and do not prevent a manual lock/)).toBeInTheDocument();
-    expect(screen.getByText('Mathematics')).toBeInTheDocument();
-    expect(screen.getByText('10 / 20')).toBeInTheDocument();
-    expect(screen.getByRole('columnheader', { name: 'Grade Records Submitted' })).toBeInTheDocument();
-    expect(screen.queryByRole('columnheader', { name: 'Deadline' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('columnheader', { name: 'Lock status' })).not.toBeInTheDocument();
-    expect(screen.getByText('Manual Early Finalization')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Lock Section Now' })).toBeInTheDocument();
+
+    // Large MOCK DATA banner removed; small chip kept
+    expect(screen.queryByText('MOCK DATA')).not.toBeInTheDocument();
+    expect(screen.getByText('Not yet enforced')).toBeInTheDocument();
+    expect(screen.getByText('Open')).toBeInTheDocument();
+
+    // Summary tiles
+    const summary = screen.getByLabelText('Finalization summary');
+    expect(within(summary).getByText('Subjects approved')).toBeInTheDocument();
+    expect(within(summary).getByText('1 / 3')).toBeInTheDocument();
+    expect(within(summary).getByText('Students with all grades')).toBeInTheDocument();
+    expect(within(summary).getByText('10 / 20')).toBeInTheDocument();
+    expect(within(summary).getByText('Blocking finalization')).toBeInTheDocument();
+
+    // Readiness by subject table
+    expect(screen.getByRole('heading', { name: 'Readiness by subject' })).toBeInTheDocument();
+    expect(screen.getByText('Approved')).toBeInTheDocument();
+    expect(screen.getByText('Needs approval')).toBeInTheDocument();
+    expect(screen.getByText('Waiting on teacher')).toBeInTheDocument();
+
+    // Three numbered step cards
+    expect(screen.getByRole('heading', { name: 'Deadline' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Lock submissions' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Finalize' })).toBeInTheDocument();
   });
 
-  it('requires confirmation naming the full scope before manual locking', async () => {
-    renderPage();
+  it('disables Finalize while any subject is unapproved and reports how many remain', async () => {
+    renderPage(partialScope);
     await screen.findByText('Mathematics');
-    fireEvent.click(screen.getByRole('button', { name: 'Lock Section Now' }));
-    const dialog = screen.getByRole('dialog', { name: 'Finalize and lock this scope?' });
-    expect(dialog).toHaveTextContent('2026–2027 / Quarter 1 / Grade 11 / 11-STEM-A');
-    expect(dialog).toHaveTextContent('will remain unsubmitted');
-    const locked = { ...scope, lockedAt: '2026-11-18T10:00:00.000Z', lockedBy: 'R. Santos', lockReason: 'manual' };
-    api.finalizeAndLockScope.mockResolvedValue(locked);
-    fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
-    await waitFor(() => expect(api.finalizeAndLockScope).toHaveBeenCalledWith(scope.id, 'R. Santos'));
+
+    const finalizeButton = screen.getByRole('button', { name: 'Finalize grades' });
+    expect(finalizeButton).toBeDisabled();
+    expect(screen.getByText(/2 subjects remaining before finalization/i)).toBeInTheDocument();
   });
 
-  it('saves an edited deadline through the mock adapter', async () => {
-    const updated = { ...scope, deadline: '2026-12-02T09:30:00.000Z', history: [{ id: 'h-1', action: 'Submission deadline updated', actor: 'R. Santos', occurredAt: '2026-11-18T10:00:00.000Z' }] };
+  it('uses confirm dialog for locking and requires a reason in the confirm dialog when reopening', async () => {
+    const locked = {
+      ...partialScope,
+      lockedAt: '2026-11-18T10:00:00.000Z',
+      lockedBy: 'R. Santos',
+      lockReason: 'manual',
+    };
+    api.lockGradingSubmissions.mockResolvedValue(locked);
+    api.reopenGradingSubmissions.mockResolvedValue(partialScope);
+
+    renderPage(partialScope);
+    await screen.findByText('Mathematics');
+
+    // Step 2: Lock submissions via confirm dialog
+    fireEvent.click(screen.getByRole('button', { name: 'Lock submissions' }));
+    const lockDialog = screen.getByRole('dialog', { name: 'Lock grade submissions?' });
+    expect(lockDialog).toHaveTextContent('2026–2027 / Quarter 1 / Grade 11 / 11-STEM-A');
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm lock' }));
+    await waitFor(() => expect(api.lockGradingSubmissions).toHaveBeenCalledWith(partialScope.id, 'R. Santos'));
+
+    // Reopen requires a non-blank reason
+    fireEvent.click(await screen.findByRole('button', { name: 'Reopen submissions' }));
+    expect(screen.getByRole('dialog', { name: 'Reopen grade submissions?' })).toBeInTheDocument();
+    const confirmReopen = screen.getByRole('button', { name: 'Confirm reopen' });
+    expect(confirmReopen).toBeDisabled();
+
+    fireEvent.change(screen.getByLabelText('Reason for reopening'), {
+      target: { value: 'Physics teacher requested late grade correction' },
+    });
+    expect(confirmReopen).not.toBeDisabled();
+    fireEvent.click(confirmReopen);
+
+    await waitFor(() =>
+      expect(api.reopenGradingSubmissions).toHaveBeenCalledWith(
+        partialScope.id,
+        'Physics teacher requested late grade correction',
+        'R. Santos'
+      )
+    );
+  });
+
+  it('enables Finalize once every subject is approved and uses a confirm dialog', async () => {
+    const finalized = {
+      ...readyScope,
+      lockedAt: '2026-11-18T10:00:00.000Z',
+      lockedBy: 'R. Santos',
+      lockReason: 'manual',
+      finalizedAt: '2026-11-18T10:00:00.000Z',
+      finalizedBy: 'R. Santos',
+    };
+    api.finalizeGradingScope.mockResolvedValue(finalized);
+
+    renderPage(readyScope);
+    await screen.findByText('Mathematics');
+
+    const finalizeButton = screen.getByRole('button', { name: 'Finalize grades' });
+    expect(finalizeButton).not.toBeDisabled();
+
+    fireEvent.click(finalizeButton);
+    const dialog = screen.getByRole('dialog', { name: 'Finalize section grades?' });
+    expect(dialog).toHaveTextContent('2026–2027 / Quarter 1 / Grade 11 / 11-STEM-A');
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm finalize' }));
+
+    await waitFor(() => expect(api.finalizeGradingScope).toHaveBeenCalledWith(readyScope.id, 'R. Santos'));
+    expect(await screen.findByText('Grades finalized and locked for this section and grading period.')).toBeInTheDocument();
+  });
+
+  it('saves an edited deadline through the adapter', async () => {
+    const updated = {
+      ...partialScope,
+      deadline: '2026-12-02T09:30:00.000Z',
+      history: [{ id: 'h-1', action: 'Submission deadline updated', actor: 'R. Santos', occurredAt: '2026-11-18T10:00:00.000Z' }],
+    };
     api.updateGradingDeadline.mockResolvedValue(updated);
     renderPage();
+
     const deadline = await screen.findByLabelText('Deadline date and time');
     fireEvent.change(deadline, { target: { value: '2026-12-02T09:30' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save deadline' }));
-    await waitFor(() => expect(api.updateGradingDeadline).toHaveBeenCalledWith(scope.id, new Date('2026-12-02T09:30').toISOString(), 'R. Santos'));
-    expect(await screen.findByText('Submission deadline saved in mock data.')).toBeInTheDocument();
+
+    await waitFor(() =>
+      expect(api.updateGradingDeadline).toHaveBeenCalledWith(
+        partialScope.id,
+        new Date('2026-12-02T09:30').toISOString(),
+        'R. Santos'
+      )
+    );
+    expect(await screen.findByText('Submission deadline saved.')).toBeInTheDocument();
   });
 
-  it('does not offer deadline edits or a second lock action after finalization', async () => {
-    const locked = { ...scope, lockedAt: '2026-11-18T10:00:00.000Z', lockedBy: 'R. Santos', lockReason: 'manual' };
-    renderPage(locked);
-    expect(await screen.findByLabelText('Deadline date and time')).toBeDisabled();
-    expect(screen.queryByRole('button', { name: 'Lock Section Now' })).not.toBeInTheDocument();
-  });
-
-  it('automatically locks when the configured deadline is in the past and preserves submission state', async () => {
+  it('enforces approval gate and reopen reason in the mock adapter', async () => {
     const now = Date.parse('2026-11-18T00:00:00.000Z');
     const mock = createGradingLocksMock({ clock: () => now });
-    const before = await mock.getScope('scope-2026-2027-q1-grade11-stem-a');
-    const updated = await mock.updateDeadline(before.id, new Date(now - 1000).toISOString(), 'R. Santos');
-    expect(updated.lockReason).toBe('deadline');
-    expect(updated.lockedBy).toBe('System');
-    expect(updated.offerings.map(item => item.submissionStatus)).toEqual(before.offerings.map(item => item.submissionStatus));
-    expect(updated.offerings.find(item => item.subject === 'Oral Communication')).toMatchObject({ finalizedGradeRecords: 19, finalizedIncRecords: 2, unsubmittedRecords: 9 });
-    expect(updated.offerings.find(item => item.subject === 'Earth and Life Science')).toMatchObject({ finalizedGradeRecords: 0, finalizedIncRecords: 0, unsubmittedRecords: 30 });
-    expect(updated.history[0].action).toContain('Automatically locked');
-    await expect(mock.updateDeadline(before.id, new Date(now + 2_000).toISOString(), 'R. Santos')).rejects.toThrow('locked');
-  });
 
-  it('finalizes submitted grades and INC while leaving unsubmitted records untouched on manual lock', async () => {
-    const mock = createGradingLocksMock({ clock: () => Date.parse('2026-11-18T00:00:00.000Z') });
-    const before = await mock.getScope('scope-2026-2027-q1-grade11-stem-a');
-    const updated = await mock.lockScope(before.id, 'R. Santos');
-    expect(updated.offerings.map(item => item.submissionStatus)).toEqual(before.offerings.map(item => item.submissionStatus));
-    expect(updated.offerings.map(item => item.submittedRecords)).toEqual(before.offerings.map(item => item.submittedRecords));
-    const inProgress = updated.offerings.find(item => item.subject === 'Oral Communication');
-    expect(inProgress).toMatchObject({ submittedRecords: 21, totalRecords: 30, finalizedGradeRecords: 19, finalizedIncRecords: 2, unsubmittedRecords: 9 });
-    const neverSubmitted = updated.offerings.find(item => item.subject === 'Earth and Life Science');
-    expect(neverSubmitted).toMatchObject({ submittedRecords: 0, totalRecords: 30, finalizedGradeRecords: 0, finalizedIncRecords: 0, unsubmittedRecords: 30 });
-    updated.offerings.forEach(item => expect(item.totalRecords).toBe(item.finalizedGradeRecords + item.finalizedIncRecords + item.unsubmittedRecords));
-    expect(updated.lockedAt).toBeTruthy();
-    expect(updated.history[0]).toMatchObject({ action: 'Scope manually finalized and locked', actor: 'R. Santos' });
-    await expect(mock.lockScope(before.id, 'R. Santos')).rejects.toThrow('already locked');
+    // Scope with unapproved subjects cannot finalize
+    await expect(mock.finalizeScope('scope-2026-2027-q1-grade11-stem-a', 'R. Santos')).rejects.toThrow(/unapproved/i);
+
+    // Lock, reject blank reopen reason, then reopen with reason
+    const locked = await mock.lockSubmissions('scope-2026-2027-q1-grade11-stem-b', 'R. Santos');
+    expect(locked.lockedAt).toBeTruthy();
+    expect(locked.finalizedAt).toBeNull();
+    await expect(mock.reopenSubmissions('scope-2026-2027-q1-grade11-stem-b', '   ', 'R. Santos')).rejects.toThrow(
+      /reason/i
+    );
+    const reopened = await mock.reopenSubmissions(
+      'scope-2026-2027-q1-grade11-stem-b',
+      'Allow final check',
+      'R. Santos'
+    );
+    expect(reopened.lockedAt).toBeNull();
+    expect(reopened.history[0].action).toContain('Allow final check');
+
+    // All-approved scope can finalize and cannot be finalized twice or reopened afterward
+    const finalized = await mock.finalizeScope('scope-2026-2027-q1-grade11-stem-b', 'R. Santos');
+    expect(finalized.finalizedAt).toBeTruthy();
+    await expect(mock.finalizeScope('scope-2026-2027-q1-grade11-stem-b', 'R. Santos')).rejects.toThrow(/already finalized/i);
+    await expect(mock.reopenSubmissions('scope-2026-2027-q1-grade11-stem-b', 'Too late', 'R. Santos')).rejects.toThrow(
+      /cannot be reopened/i
+    );
   });
 });
