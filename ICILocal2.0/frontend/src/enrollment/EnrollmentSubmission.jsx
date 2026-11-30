@@ -1,3 +1,4 @@
+import { logoUrl } from '../branding.js';
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { Failure } from '../EnrollmentWorkspace.jsx';
@@ -1595,7 +1596,7 @@ export default function EnrollmentSubmission({ standalone = false }) {
     <div className="submission-standalone">
       <header className="submission-standalone-header">
         <div className="submission-standalone-brand">
-          <span className="brand-mark">ICI</span>
+          <img className="submission-logo" src={logoUrl} alt="ICI Local 2.0" />
           <div>
             <strong>Iligan Computer Institute</strong>
             <span>Prospective Student Enrollment Portal</span>
