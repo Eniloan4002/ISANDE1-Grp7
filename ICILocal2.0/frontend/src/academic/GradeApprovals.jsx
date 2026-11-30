@@ -1,75 +1,512 @@
-import {useEffect,useRef,useState} from 'react';
-import {useSearchParams} from 'react-router';
-import {Confirm,Failure,Pager} from '../EnrollmentWorkspace.jsx';
-import {useAuth} from '../auth/AuthContext.jsx';
-import {decideGradeCorrection,downloadEvidence,getGradeCorrection,gradeCorrectionCounts,listGradeCorrections} from '../api/gradeCorrections.js';
-import './grade-approvals.css';
+// ICI2-27 / ICI2-104 Grade Approvals (per-subject summary with pending/unsubmitted counts + detail drawer).
+import { useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router';
+import { Failure, Pager } from '../EnrollmentWorkspace.jsx';
+import { useAuth } from '../auth/AuthContext.jsx';
+import {
+  decideGradeCorrection,
+  downloadEvidence,
+  getGradeCorrection,
+  listGradeCorrections,
+} from '../api/gradeCorrections.js';
+import { Button, Dialog, Drawer, FilterChip, StatTile, StatusChip } from '../ui/components.jsx';
+import '../ui/redesign-screens.css';
 
-const tabs=[['pending','Pending'],['applied','Approved'],['rejected','Rejected'],['all','All']];
-const show=value=>value==null?'No recorded mark':typeof value==='number'?value.toFixed(2):String(value);
-const when=value=>value?new Date(value).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'}):'Not recorded';
-function useLoad(key,loader){
- const [state,setState]=useState({key,data:null,loading:true,error:''}),[revision,setRevision]=useState(0);
- useEffect(()=>{let active=true;setState(previous=>({key,data:previous.key===key?previous.data:null,loading:true,error:''}));loader().then(data=>{if(active)setState({key,data,loading:false,error:''});}).catch(error=>{if(active)setState({key,data:null,loading:false,error:error.message||'Records could not be loaded.'});});return()=>{active=false;};},[key,revision]);
- return {...(state.key===key?state:{data:null,error:'',loading:true}),reload:()=>setRevision(value=>value+1)};
+const when = value => (value ? new Date(value).toLocaleString() : '—');
+const kb = size => `${Math.max(1, Math.round(size / 1024))} KB`;
+const show = value => (value == null ? 'No grade' : typeof value === 'number' ? value.toFixed(2) : String(value));
+const change = (from, to) =>
+  typeof from === 'number' && typeof to === 'number' ? ` (${to - from > 0 ? '+' : ''}${(to - from).toFixed(2)})` : '';
+
+function statusTone(status) {
+  if (status === 'approved' || status === 'applied') return 'success';
+  if (status === 'rejected') return 'blocked';
+  return 'attention';
 }
-function Review({id,onClose,onSaved}){
- const {user}=useAuth(),detail=useLoad(id,()=>getGradeCorrection(id));
- const [remarks,setRemarks]=useState(''),[decision,setDecision]=useState(''),[confirming,setConfirming]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
- const heading=useRef(null),data=detail.data;
- useEffect(()=>{if(window.matchMedia('(max-width: 1000px)').matches)heading.current?.focus();},[]);
- const reviewer=Boolean(data&&user?.grants?.some(grant=>grant.role==='ROLE_REGISTRAR'&&String(grant.campusId)===String(data.campusId)));
- const self=String(user?.userId)===String(data?.requestedBy);
- const canDecide=reviewer&&data?.status==='pending';
- async function decide(){
-  if(!data||detail.loading||!canDecide||!remarks.trim()||(decision==='approve'&&self))return;
-  setBusy(true);setError('');
-  try{await decideGradeCorrection(id,{decision,reason:remarks.trim(),version:data.version,gradeVersion:data.gradeVersion});setConfirming(false);setRemarks('');setNotice(decision==='approve'?'Correction approved. The grade and audit record were updated.':'Correction rejected. The recorded grade was retained.');detail.reload();onSaved();}
-  catch(failure){setConfirming(false);setError(failure.message||'The decision could not be saved.');}
-  finally{setBusy(false);}
- }
- async function download(file){setBusy(true);setError('');try{await downloadEvidence(id,file);}catch(failure){setError(failure.message||'Evidence could not be downloaded.');}finally{setBusy(false);}}
- const difference=typeof data?.currentGrade==='number'?data.requestedGrade-data.currentGrade:null;
- return <section className="approval-review" aria-labelledby="correction-review-title">
-  <div className="approval-review-heading"><div><h2 ref={heading} tabIndex={-1} id="correction-review-title">{data?.studentName||`Correction request #${id}`}</h2>{data&&<p>{data.studentNumber} · Request {data.requestNumber}</p>}</div><button type="button" className="approval-icon-button" disabled={busy||confirming} aria-label="Close correction review" onClick={onClose}>×</button></div>
-  <Failure error={detail.error} reload={detail.reload}/><Failure error={error}/>{notice&&<p className="notice" role="status">{notice}</p>}
-  {detail.loading&&<p role="status">Loading request details…</p>}
-  {data&&<><p className="approval-subject">{data.subject} · {data.section} · {data.gradingPeriod}</p>
-   <div className="approval-comparison" aria-label="Requested grade change"><div><span>Original recorded mark</span><strong>{show(data.currentGrade)}</strong></div><span className="approval-arrow" aria-hidden="true">→</span><div><span>Requested grade</span><strong>{show(data.requestedGrade)}</strong></div>{difference!==null&&<small>{difference>0?'+':''}{difference.toFixed(2)} points</small>}</div>
-   <dl className="approval-request-meta"><div><dt>Reason</dt><dd>{data.reason}</dd></div><div><dt>Requested by</dt><dd>{data.requestedByName} · {when(data.submittedAt)}</dd></div></dl>
-   <section className="approval-evidence" aria-label="Supporting evidence"><h3>Supporting evidence</h3>{data.evidence.length?data.evidence.map(file=><div className="approval-file" key={file.filename}><span className="approval-file-icon" aria-hidden="true">↧</span><div><strong>{file.filename}</strong><small>{file.mediaType} · {Math.max(1,Math.round(file.byteLength/1024))} KB</small></div><button className="button button-outline" type="button" disabled={busy||detail.loading} onClick={()=>download(file)}>Download evidence</button></div>):<p className="approval-helper">No evidence attachment is available for this request.</p>}<p className="approval-helper">Evidence downloads are protected. Open the downloaded file with your document viewer.</p></section>
-   {data.status==='pending'&&!reviewer&&<p className="notice">You can view this request, but your current campus grants do not permit a decision.</p>}
-   {canDecide&&<form className="approval-decision" onSubmit={event=>event.preventDefault()}>
-    {self&&<p className="notice">A different authorized Registrar must approve your request.</p>}
-    <label><span>Decision remarks <span aria-hidden="true" className="approval-required">*</span></span><textarea required maxLength={2000} value={remarks} disabled={busy||detail.loading||confirming} onChange={event=>setRemarks(event.target.value)} placeholder="Record the verification and reason for your decision."/></label>
-    <div className="approval-decision-actions"><button className="button" type="button" disabled={busy||detail.loading||!remarks.trim()||self} onClick={()=>{setDecision('approve');setConfirming(true);}}>Review approval</button><button className="button button-outline approval-reject" type="button" disabled={busy||detail.loading||!remarks.trim()} onClick={()=>{setDecision('reject');setConfirming(true);}}>Review rejection</button></div>
-   </form>}
-   {data.status!=='pending'&&<div className="approval-terminal"><strong>{data.statusLabel}</strong><p>Current recorded mark: {show(data.recordedGrade)}</p>{data.reviewReason&&<p>{data.reviewReason}</p>}</div>}
-   <div className="approval-detail-tools"><button type="button" className="approval-text-button" disabled={busy||detail.loading||confirming} onClick={detail.reload}>Reload request details</button></div>
-   <details className="approval-history"><summary>Request history</summary><ol>{data.history.map(event=><li key={event.id}><strong>{event.status}</strong><small>{event.actor} · {when(event.occurredAt)}</small><p>{event.reason}</p></li>)}</ol></details>
-  </>}
-  {confirming&&data&&<Confirm title={decision==='approve'?'Approve grade correction?':'Reject grade correction?'} busy={busy} onCancel={()=>setConfirming(false)} onConfirm={decide}><p>{data.studentName} · {data.subject} · {data.gradingPeriod}</p><p>{decision==='approve'?`Change the original mark ${show(data.currentGrade)} to ${show(data.requestedGrade)}.`:'Keep the current recorded grade unchanged.'}</p><p>{remarks}</p></Confirm>}
- </section>;
+
+function useLoad(loader, deps) {
+  const [state, setState] = useState({ data: null, loading: true, error: '' });
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    let live = true;
+    setState(prev => ({ ...prev, loading: true, error: '' }));
+    loader()
+      .then(data => live && setState({ data, loading: false, error: '' }))
+      .catch(e => live && setState({ data: null, loading: false, error: e.message || 'Request failed.' }));
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [...deps, tick]);
+  return { ...state, reload: () => setTick(value => value + 1) };
 }
-export default function GradeApprovals(){
- const [params,setParams]=useSearchParams(),[status,setStatus]=useState('pending'),[search,setSearch]=useState(''),[page,setPage]=useState(0);
- const selected=params.get('requestId'),validSelected=selected&&/^[1-9]\d*$/.test(selected);
- const list=useLoad(`${status}:${page}`,()=>listGradeCorrections({status,page})),counts=useLoad('counts',gradeCorrectionCounts);
- const rows=(list.data?.items??[]).filter(row=>`${row.studentName} ${row.studentNumber} ${row.requestNumber} ${row.subject}`.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()));
- function choose(id){setParams(current=>{const next=new URLSearchParams(current);if(id)next.set('requestId',id);else next.delete('requestId');return next;});}
- function refresh(){list.reload();counts.reload();}
- return <div className="grade-approvals-workspace">
-  <header className="page-heading approvals-heading"><div><p className="eyebrow">Academic records</p><h1>Grade Approvals</h1><p>Review grade corrections and supporting evidence.</p></div><button className="button button-outline" type="button" disabled={list.loading||counts.loading} onClick={refresh}>↻ Refresh queue</button></header>
-  <div className="approval-status-tabs" role="group" aria-label="Filter correction status">{tabs.map(([value,label])=><button type="button" key={value} aria-pressed={status===value} onClick={()=>{setStatus(value);setPage(0);setSearch('');}}>{label} <span>{counts.data?.[value]??'—'}</span></button>)}</div>
-  <Failure error={counts.error} reload={counts.reload}/>
-  <div className="approval-search"><label htmlFor="correction-search">Search this page</label><input id="correction-search" type="search" maxLength={150} value={search} onChange={event=>setSearch(event.target.value)} placeholder="Student, subject or request number"/><p>{list.data?.total??0} requests in the selected status. Search filters this page.</p></div>
-  <div className={`approval-workspace-grid${validSelected?' has-selection':''}`}>
-   <section className="approval-queue" aria-labelledby="approval-queue-title"><h2 id="approval-queue-title">{tabs.find(([value])=>value===status)?.[1]} requests <span>· {list.data?.total??'—'}</span></h2><Failure error={list.error} reload={list.reload}/>{list.loading&&<p role="status" className="approval-loading">Loading correction requests…</p>}
-    <div className="approval-table-scroll" tabIndex={0} role="region" aria-label="Correction request queue, scroll horizontally if needed"><table className="approval-table"><thead><tr><th scope="col">Student</th><th scope="col">Subject / section</th><th scope="col">Request</th></tr></thead><tbody>{rows.map(row=><tr key={row.id} className={String(row.id)===selected?'is-selected':''}><th scope="row"><button className="approval-student-button" type="button" aria-label={`Review correction ${row.requestNumber} for ${row.studentName}`} aria-pressed={String(row.id)===selected} disabled={list.loading} onClick={()=>choose(String(row.id))}>{row.studentName}</button><small>{row.studentNumber}</small></th><td>{row.subject}<small>{row.section} · {row.gradingPeriod}</small></td><td><strong>{row.requestNumber}</strong><small>{row.status==='pending'?`${show(row.currentGrade)} → ${show(row.requestedGrade)}`:`Requested ${show(row.requestedGrade)}`}</small><span className={`status ${row.status==='applied'?'status-success':row.status==='rejected'?'status-danger':'status-warning'}`}>{row.statusLabel}</span></td></tr>)}</tbody></table></div>
-    {!list.loading&&!list.error&&!rows.length&&<p className="approval-empty">No matching correction requests on this page.</p>}
-    <Pager page={page} size={25} total={list.data?.total??0} onChange={next=>{setPage(next);setSearch('');}} disabled={list.loading}/>
-   </section>
-   {validSelected?<Review key={selected} id={selected} onClose={()=>choose('')} onSaved={refresh}/>:<section className="approval-review-empty"><h2>Choose a request to review</h2><p>Select a student in the queue to compare grades, download evidence and record a decision.</p></section>}
-  </div>
- </div>;
+
+function ReviewDrawer({ id, canDecide, user, onClose, onSaved }) {
+  const detail = useLoad(() => getGradeCorrection(id), [id]);
+  const [action, setAction] = useState('');
+  const [remarks, setRemarks] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [confirm, setConfirm] = useState(false);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const data = detail.data;
+  const canReview = canDecide && (!data?.campusId || user?.grants?.some(grant =>
+    grant.role === 'ROLE_REGISTRAR' && String(grant.campusId) === String(data.campusId)));
+  const selfRequested = data?.requestedBy != null && String(data.requestedBy) === String(user?.userId);
+
+  async function decide() {
+    if (!canReview || (action === 'approve' && selfRequested)) return;
+    setBusy(true);
+    setError('');
+    try {
+      await decideGradeCorrection(id, { decision: action, reason: remarks, version: data.version, gradeVersion: data.gradeVersion });
+      setConfirm(false);
+      setAction('');
+      setRemarks('');
+      setNotice(
+        action === 'approve'
+          ? 'Correction approved. The grade was updated and the decision was added to the audit trail.'
+          : 'Correction rejected. The grade was not changed and the decision was added to the audit trail.'
+      );
+      detail.reload();
+      onSaved();
+    } catch (e) {
+      setConfirm(false);
+      setError(e.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function download(file) {
+    setError('');
+    try {
+      await downloadEvidence(id, file);
+    } catch (e) {
+      setError(e.message || 'The file could not be downloaded.');
+    }
+  }
+
+  return (
+    <>
+      <Drawer
+        open
+        onClose={() => !busy && onClose()}
+        title={`Review correction ${data?.requestNumber ?? `#${id}`}`}
+        footer={
+          <Button variant="secondary" disabled={busy || detail.loading} onClick={detail.reload}>
+            Reload request
+          </Button>
+        }
+      >
+        <div className="rd-drawer-stack">
+          <Failure error={detail.error} reload={detail.reload} />
+          <Failure error={error} />
+          {notice && (
+            <p className="notice" role="status">
+              {notice}
+            </p>
+          )}
+          {detail.loading && !data && <p role="status">Loading request…</p>}
+
+          {data && (
+            <>
+              <div className="rd-chip-row">
+                <StatusChip tone={statusTone(data.status)}>{data.status}</StatusChip>
+                <StatusChip tone="info">{data.gradingPeriod}</StatusChip>
+              </div>
+
+              <dl className="rd-kv">
+                <div>
+                  <dt>Student</dt>
+                  <dd>
+                    {data.studentName} ({data.studentNumber})
+                  </dd>
+                </div>
+                <div>
+                  <dt>Subject / section</dt>
+                  <dd>
+                    {data.subject} · {data.section}
+                  </dd>
+                </div>
+                <div>
+                  <dt>Requested by</dt>
+                  <dd>
+                    {data.requestedBy} · {when(data.submittedAt)}
+                  </dd>
+                </div>
+                <div>
+                  <dt>Grade change</dt>
+                  <dd>
+                    {show(data.currentGrade)} → {show(data.requestedGrade)}
+                    {change(data.currentGrade, data.requestedGrade)}
+                  </dd>
+                </div>
+              </dl>
+
+              <div>
+                <h3 style={{ margin: '0 0 6px', fontSize: 14 }}>Teacher&apos;s reason</h3>
+                <p style={{ margin: 0, fontSize: 14 }}>{data.reason}</p>
+              </div>
+
+              <div>
+                <h3 style={{ margin: '0 0 6px', fontSize: 14 }}>Supporting evidence</h3>
+                {data.evidence.length === 0 ? (
+                  <p className="field-help" style={{ margin: 0, fontSize: 13 }}>
+                    No files were attached to this request.
+                  </p>
+                ) : (
+                  <ul style={{ margin: 0, paddingLeft: 18, display: 'grid', gap: 8 }}>
+                    {data.evidence.map(file => (
+                      <li key={file.id}>
+                        <span>
+                          {file.name} ({kb(file.size)})
+                        </span>{' '}
+                        <Button variant="secondary" onClick={() => download(file)}>
+                          Download {file.name}
+                        </Button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+
+              {data.status === 'pending' && canReview && (
+                <form
+                  className="rd-drawer-stack"
+                  onSubmit={event => {
+                    event.preventDefault();
+                    setConfirm(true);
+                  }}
+                >
+                  <p className="field-help" style={{ margin: 0, fontSize: 13 }}>
+                    Approving updates the student&apos;s grade and records your decision in the audit trail. Rejecting
+                    leaves the grade unchanged.
+                  </p>
+                  <label className="rd-field" htmlFor="grade-action">
+                    Decision
+                    <select
+                      id="grade-action"
+                      required
+                      value={action}
+                      disabled={busy}
+                      onChange={event => setAction(event.target.value)}
+                    >
+                      <option value="">Choose a decision</option>
+                      <option value="approve" disabled={selfRequested}>Approve: change the grade to {show(data.requestedGrade)}</option>
+                      <option value="reject">Reject: keep the grade at {show(data.currentGrade)}</option>
+                    </select>
+                  </label>
+                  <label className="rd-field" htmlFor="grade-remarks">
+                    Decision remarks
+                    <textarea
+                      id="grade-remarks"
+                      required
+                      maxLength={2000}
+                      value={remarks}
+                      disabled={busy}
+                      onChange={event => setRemarks(event.target.value)}
+                    />
+                  </label>
+                  <Button type="submit" variant="primary" disabled={busy || !action || !remarks.trim()}>
+                    Review decision
+                  </Button>
+                </form>
+              )}
+
+              {data.status === 'pending' && !canReview && (
+                <p className="notice">Your role can view this request but not decide it.</p>
+              )}
+
+              <div>
+                <h3 style={{ margin: '0 0 8px', fontSize: 14 }}>Audit trail</h3>
+                <ol className="rd-history-list">
+                  {data.history.map(event => (
+                    <li key={event.id}>
+                      <strong>{event.status}</strong> · {event.actor || 'System'} · {when(event.occurredAt)}
+                      <p>{event.reason || 'No remarks'}</p>
+                    </li>
+                  ))}
+                </ol>
+              </div>
+            </>
+          )}
+        </div>
+      </Drawer>
+
+      <Dialog
+        open={confirm && Boolean(data)}
+        onClose={() => !busy && setConfirm(false)}
+        title={action === 'approve' ? 'Approve grade correction?' : 'Reject grade correction?'}
+        actions={
+          <>
+            <Button variant="secondary" disabled={busy} onClick={() => setConfirm(false)}>
+              Cancel
+            </Button>
+            <Button variant="primary" disabled={busy} onClick={decide}>
+              {busy ? 'Saving…' : 'Confirm'}
+            </Button>
+          </>
+        }
+      >
+        <p>
+          {action === 'approve'
+            ? `Change ${data?.studentName}'s ${data?.subject} grade from ${show(data?.currentGrade)} to ${show(data?.requestedGrade)}.`
+            : `Keep ${data?.studentName}'s ${data?.subject} grade at ${show(data?.currentGrade)}.`}
+        </p>
+        <p>{remarks}</p>
+      </Dialog>
+    </>
+  );
+}
+
+export default function GradeApprovals() {
+  const { roles, user } = useAuth();
+  const canDecide = roles.includes('registrar');
+  const [params, setParams] = useSearchParams();
+  const [search, setSearch] = useState('');
+  const [status, setStatus] = useState('pending');
+  const [subjectFilter, setSubjectFilter] = useState('');
+  const [page, setPage] = useState(0);
+
+  const selected = params.get('requestId');
+  const list = useLoad(() => listGradeCorrections({ status: status === 'approved' ? 'applied' : status, page }), [status, page]);
+  const items = useMemo(() => list.data?.items ?? [], [list.data]);
+
+  // Group requests per subject with pending / unsubmitted-grade counts
+  const subjectSummaries = useMemo(() => {
+    const map = new Map();
+    for (const row of items) {
+      const key = `${row.subject || 'Subject'}__${row.section || ''}`;
+      if (!map.has(key)) {
+        map.set(key, {
+          key,
+          subject: row.subject || 'Unknown subject',
+          section: row.section || '',
+          total: 0,
+          pending: 0,
+          unsubmitted: 0,
+          approved: 0,
+        });
+      }
+      const bucket = map.get(key);
+      bucket.total += 1;
+      if (row.status === 'pending') bucket.pending += 1;
+      if (row.status === 'approved' || row.status === 'applied') bucket.approved += 1;
+      if (row.currentGrade == null || row.currentGrade === 'INC' || row.currentGrade === 'NG') {
+        bucket.unsubmitted += 1;
+      }
+    }
+    return Array.from(map.values()).sort((a, b) => b.pending - a.pending || a.subject.localeCompare(b.subject));
+  }, [items]);
+
+  const pendingOnPage = items.filter(row => row.status === 'pending').length;
+  const unsubmittedOnPage = items.filter(
+    row => row.currentGrade == null || row.currentGrade === 'INC' || row.currentGrade === 'NG'
+  ).length;
+
+  const visible = useMemo(
+    () =>
+      items.filter(row => {
+        if (subjectFilter && `${row.subject || 'Subject'}__${row.section || ''}` !== subjectFilter) {
+          return false;
+        }
+        return `${row.studentName} ${row.studentNumber} ${row.requestNumber} ${row.subject}`
+          .toLowerCase()
+          .includes(search.trim().toLowerCase());
+      }),
+    [items, subjectFilter, search]
+  );
+
+  function closeDrawer() {
+    const next = Object.fromEntries(params);
+    delete next.requestId;
+    setParams(next);
+  }
+
+  return (
+    <div className="rd-screen">
+      <header className="rd-heading">
+        <p className="eyebrow">Academic records</p>
+        <h1>Grade Approvals</h1>
+        <p>Review per-subject grade correction requests, inspect unsubmitted/INC counts, and decide in the detail drawer.</p>
+      </header>
+
+      <section className="rd-tiles" aria-label="Grade approvals summary">
+        <StatTile label="Requests in status" value={String(list.data?.total ?? 0)} />
+        <StatTile
+          label="Pending on page"
+          value={String(pendingOnPage)}
+          tone={pendingOnPage > 0 ? 'attention' : 'success'}
+        />
+        <StatTile
+          label="Subjects represented"
+          value={String(subjectSummaries.length)}
+          hint="Click a subject card to filter"
+        />
+        <StatTile
+          label="Unsubmitted / INC items"
+          value={String(unsubmittedOnPage)}
+          tone={unsubmittedOnPage > 0 ? 'blocked' : 'success'}
+        />
+      </section>
+
+      {/* Filter chips + search */}
+      <section className="rd-bar" aria-label="Approval filters">
+        <div className="rd-chip-row" role="group" aria-label="Status filters">
+          {[
+            ['pending', 'Pending'],
+            ['approved', 'Approved'],
+            ['rejected', 'Rejected'],
+            ['all', 'All'],
+          ].map(([value, label]) => (
+            <FilterChip
+              key={value}
+              selected={status === value}
+              onClick={() => {
+                setStatus(value);
+                setSubjectFilter('');
+                setPage(0);
+              }}
+            >
+              {label}
+            </FilterChip>
+          ))}
+        </div>
+
+        <label className="rd-field" htmlFor="grade-search" style={{ flex: '1 1 240px', marginLeft: 'auto' }}>
+          Search this page
+          <input
+            id="grade-search"
+            type="search"
+            value={search}
+            onChange={event => setSearch(event.target.value)}
+            placeholder="Student, subject, or request number"
+          />
+        </label>
+      </section>
+
+      {/* Per-subject approval summary */}
+      {subjectSummaries.length > 0 && (
+        <section className="rd-card" aria-labelledby="subject-approval-heading">
+          <div className="rd-card-head">
+            <div>
+              <h2 id="subject-approval-heading">Per-subject approval summary</h2>
+              <p>Select a subject to narrow the queue below.</p>
+            </div>
+            {subjectFilter && (
+              <Button variant="secondary" onClick={() => setSubjectFilter('')}>
+                Show all subjects
+              </Button>
+            )}
+          </div>
+          <div className="rd-subject-grid">
+            {subjectSummaries.map(summary => {
+              const active = subjectFilter === summary.key;
+              return (
+                <button
+                  key={summary.key}
+                  type="button"
+                  className={`rd-subject-card${active ? ' is-selected' : ''}`}
+                  aria-pressed={active}
+                  onClick={() => setSubjectFilter(active ? '' : summary.key)}
+                >
+                  <span className="rd-primary">{summary.subject}</span>
+                  <span className="rd-sub">{summary.section || 'Section'}</span>
+                  <div className="rd-chip-row">
+                    <StatusChip tone={summary.pending > 0 ? 'attention' : 'success'}>
+                      {summary.pending} pending
+                    </StatusChip>
+                    <StatusChip tone={summary.unsubmitted > 0 ? 'blocked' : 'neutral'}>
+                      {summary.unsubmitted} unsubmitted
+                    </StatusChip>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
+      {/* Review queue */}
+      <section className="rd-card" aria-labelledby="review-queue-heading">
+        <div className="rd-card-head">
+          <div>
+            <h2 id="review-queue-heading">Review queue</h2>
+            <p>{list.data?.total ?? 0} requests in the selected status. Click a request to open the review drawer.</p>
+          </div>
+        </div>
+        <div className="rd-card-body">
+          <Failure error={list.error} reload={list.reload} />
+          {list.loading && <p role="status">Loading requests…</p>}
+
+          <div className="rd-table-wrap">
+            <table className="rd-table">
+              <thead>
+                <tr>
+                  <th>Request</th>
+                  <th>Student</th>
+                  <th>Subject / section</th>
+                  <th>Grade change</th>
+                  <th>Status</th>
+                  <th>Review</th>
+                </tr>
+              </thead>
+              <tbody>
+                {visible.map(row => (
+                  <tr key={row.id}>
+                    <td>
+                      <span className="rd-primary">{row.requestNumber}</span>
+                      <span className="rd-sub">{when(row.submittedAt)}</span>
+                    </td>
+                    <td>
+                      <span className="rd-primary">{row.studentName}</span>
+                      <span className="rd-sub">{row.studentNumber}</span>
+                    </td>
+                    <td>
+                      <span className="rd-primary">{row.subject}</span>
+                      <span className="rd-sub">
+                        {row.section} · {row.gradingPeriod}
+                      </span>
+                    </td>
+                    <td>
+                      <strong>{show(row.currentGrade)}</strong> → <strong>{show(row.requestedGrade)}</strong>
+                      <span className="rd-sub">{change(row.currentGrade, row.requestedGrade) || 'Mark update'}</span>
+                    </td>
+                    <td>
+                      <StatusChip tone={statusTone(row.status)}>{row.status}</StatusChip>
+                    </td>
+                    <td>
+                      <Button
+                        variant="secondary"
+                        onClick={() => setParams({ ...Object.fromEntries(params), requestId: String(row.id) })}
+                      >
+                        {row.status === 'pending' && canDecide ? 'Review' : 'View'} request {row.id}
+                      </Button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          {!list.loading && visible.length === 0 && (
+            <p>No matching requests on this page. Teachers submit requests from their Grade Corrections screen.</p>
+          )}
+          <Pager page={page} total={list.data?.total ?? 0} onChange={setPage} />
+        </div>
+      </section>
+
+      {selected && /^\d+$/.test(selected) && (
+        <ReviewDrawer
+          key={selected}
+          id={selected}
+          canDecide={canDecide}
+          user={user}
+          onClose={closeDrawer}
+          onSaved={list.reload}
+        />
+      )}
+    </div>
+  );
 }
