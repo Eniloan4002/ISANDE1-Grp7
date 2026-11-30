@@ -4,6 +4,7 @@ import { useId, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { Failure, History, useResource } from '../EnrollmentWorkspace.jsx';
 import { Button, Drawer, Popover, ProgressMeter, StatusChip } from '../ui/components.jsx';
+import { downloadFile } from '../api/download.js';
 import { send } from './enrollmentApi.js';
 import './requirements-drawer.css';
 
@@ -18,6 +19,8 @@ function CredentialRow({ item, applicationId, onSaved }) {
   const [notes, setNotes] = useState(item.notes ?? '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [downloading, setDownloading] = useState(false);
+  const [downloadError, setDownloadError] = useState('');
   const editButton = useRef(null);
   const fieldId = useId();
 
@@ -45,6 +48,20 @@ function CredentialRow({ item, applicationId, onSaved }) {
     }
   }
 
+  async function download() {
+    setDownloading(true);
+    setDownloadError('');
+    try {
+      await downloadFile(`/applications/${applicationId}/requirements/${encodeURIComponent(item.code)}/attachment`, {
+        fallbackName: item.originalFilename,
+      });
+    } catch (failure) {
+      setDownloadError(failure.message);
+    } finally {
+      setDownloading(false);
+    }
+  }
+
   return <li className={editing ? 'rq-row is-editing' : 'rq-row'}>
     <div className="rq-row-head">
       <div className="rq-row-name">
@@ -54,6 +71,12 @@ function CredentialRow({ item, applicationId, onSaved }) {
       <StatusChip tone={statusTone[item.status] ?? 'neutral'}>{label(item.status)}</StatusChip>
       {!editing && <Button ref={editButton} variant="secondary" className="rq-edit" aria-label={`Edit ${item.code}`} onClick={() => setEditing(true)}>Edit</Button>}
     </div>
+    {item.attachmentAvailable && <div>
+      <Button variant="secondary" disabled={downloading} onClick={download}>
+        {downloading ? 'Downloading…' : `Download ${item.originalFilename}`}
+      </Button>
+      <Failure error={downloadError} />
+    </div>}
     {!editing && item.notes && <p className="rq-note">{item.notes}</p>}
     {editing && <form className="rq-form" onSubmit={save} onKeyDown={event => { if (event.key === 'Escape' && !busy) { event.stopPropagation(); event.preventDefault(); stop(); } }}>
       {/* Separate label and control (not nested) so the label's text is exactly "Status: PSA" for assistive tech and tests. */}

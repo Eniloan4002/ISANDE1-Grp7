@@ -17,7 +17,8 @@ import ph.edu.ici.auth.AccessPolicy;
 public class RequirementService {
     public record Item(String code,String name,boolean mandatory,String status,int version,
             boolean recorded,String notes,Long verifiedBy,Instant verifiedAt,
-            Long updatedBy,Instant updatedAt,String originalFilename) {}
+            Long updatedBy,Instant updatedAt,String originalFilename,boolean attachmentAvailable) {}
+    public record Attachment(String filename,byte[] content) {}
     public record Summary(String overallStatus,int mandatoryTotal,int submitted,int missing,int pending,
             int invalid,boolean credentialsComplete) {}
     public record Checklist(long applicationId,String applicationNumber,long campusId,Long studentId,
@@ -50,14 +51,17 @@ public class RequirementService {
         var items=db.query("""
             SELECT t.code,t.name,t.mandatory,coalesce(r.status,'pending') status,
                    coalesce(r.version,0) version,r.application_id IS NOT NULL recorded,
-                   r.notes,r.verified_by,r.verified_at,r.updated_by,r.updated_at,r.original_filename
+                   r.notes,r.verified_by,r.verified_at,r.updated_by,r.updated_at,r.original_filename,
+                   attachment.application_id IS NOT NULL attachment_available
             FROM requirement_types t LEFT JOIN application_requirements r
               ON r.requirement_code=t.code AND r.application_id=:id
+            LEFT JOIN portal_requirement_attachments attachment
+              ON attachment.application_id=r.application_id AND attachment.requirement_code=r.requirement_code
             ORDER BY t.mandatory DESC,t.code
             """,Map.of("id",id),(rs,row)->new Item(rs.getString("code"),rs.getString("name"),rs.getBoolean("mandatory"),
                 rs.getString("status"),rs.getInt("version"),rs.getBoolean("recorded"),rs.getString("notes"),
                 rs.getObject("verified_by",Long.class),instant(rs.getTimestamp("verified_at")),
-                rs.getObject("updated_by",Long.class),instant(rs.getTimestamp("updated_at")),rs.getString("original_filename")));
+                rs.getObject("updated_by",Long.class),instant(rs.getTimestamp("updated_at")),rs.getString("original_filename"),rs.getBoolean("attachment_available")));
         var required=items.stream().filter(Item::mandatory).toList();
         int submitted=0,missing=0,pending=0,invalid=0;
         for(var item:required)switch(item.status()){
@@ -73,6 +77,20 @@ public class RequirementService {
     }
     @Transactional(readOnly=true,isolation=Isolation.REPEATABLE_READ)
     public Checklist checklist(long applicationId){return assemble(application(applicationId,false));}
+
+    @Transactional(readOnly=true,isolation=Isolation.REPEATABLE_READ)
+    public Attachment attachment(long applicationId,String rawCode){
+        application(applicationId,false);
+        var rows=db.query("""
+            SELECT r.original_filename,a.content
+            FROM application_requirements r
+            JOIN portal_requirement_attachments a USING (application_id,requirement_code)
+            WHERE r.application_id=:id AND r.requirement_code=:code
+            """,Map.of("id",applicationId,"code",normalize(rawCode)),
+            (rs,row)->new Attachment(rs.getString("original_filename"),rs.getBytes("content")));
+        if(rows.isEmpty())throw missing();
+        return rows.getFirst();
+    }
 
     // Reuse an application already read by the enrollment service, but recheck its scope.
     public Checklist checklistForApplication(Map<String,Object> application){

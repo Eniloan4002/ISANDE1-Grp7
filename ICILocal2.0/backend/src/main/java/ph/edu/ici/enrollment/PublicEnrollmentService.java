@@ -187,7 +187,9 @@ public class PublicEnrollmentService {
         }
 
         Set<String> validReqCodes = new HashSet<>(db.queryForList("SELECT code FROM requirement_types", Map.of(), String.class));
-        record ValidatedUpload(String code, String filename, String contentType, long sizeBytes, String hash) {}
+        record ValidatedUpload(String code, String filename, String contentType, byte[] content, String hash) {
+            int sizeBytes() { return content.length; }
+        }
         List<ValidatedUpload> validatedUploads = new ArrayList<>();
         Set<String> seenCodes = new HashSet<>();
 
@@ -220,7 +222,7 @@ public class PublicEnrollmentService {
                 code,
                 safeName,
                 contentType.isBlank() ? ("pdf".equals(ext) ? "application/pdf" : "image/" + ext) : contentType,
-                bytes.length,
+                bytes,
                 sha256Prefix(bytes)
             ));
         }
@@ -316,6 +318,10 @@ public class PublicEnrollmentService {
                 "filename", u.filename(),
                 "notes", note
             ));
+            db.update("""
+                INSERT INTO portal_requirement_attachments (application_id, requirement_code, content)
+                VALUES (:appId, :code, :content)
+                """, Map.of("appId", id, "code", u.code(), "content", u.content()));
         }
 
         duplicates.scanPublic(id);

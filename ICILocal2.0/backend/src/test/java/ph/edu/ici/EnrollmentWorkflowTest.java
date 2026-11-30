@@ -221,6 +221,54 @@ class EnrollmentWorkflowTest {
         input.put("guardians",List.of(Map.of("fullName","Integration Guardian","relationship","mother","phone","09123456789","primaryContact",true),Map.of("fullName","Second Guardian","relationship","father","primaryContact",false)));
         return input;
     }
+    @Test void portalUploadMustBeRetrievableByRegistrar() throws Exception {
+        var input=intakeInput();
+        input.putAll(Map.of("sex","female","phone","09120000000","email","fictional@example.invalid",
+                "streetAddress","QA Street","province","QA Province","cityMunicipality","QA City","barangay","QA Barangay"));
+        byte[] bytes;
+        try (var pdf=new org.apache.pdfbox.pdmodel.PDDocument(); var output=new java.io.ByteArrayOutputStream()) {
+            pdf.addPage(new org.apache.pdfbox.pdmodel.PDPage());
+            pdf.save(output);
+            bytes=output.toByteArray();
+        }
+        var file=new org.springframework.core.io.ByteArrayResource(bytes){
+            @Override public String getFilename(){return "fictional-qa.pdf";}
+        };
+        var json=new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(input);
+        var parts=new org.springframework.util.LinkedMultiValueMap<String,Object>();
+        parts.add("application",json);
+        parts.add("documentCodes","PSA");
+        parts.add("files",file);
+        var header=new HttpHeaders();
+        header.setContentType(MediaType.MULTIPART_FORM_DATA);
+        var response=rest.postForEntity("/api/public/enrollment/submissions",new HttpEntity<>(parts,header),Map.class);
+        assertThat(response.getStatusCode()).as(response.toString()).isEqualTo(HttpStatus.CREATED);
+        long id=((Number)response.getBody().get("id")).longValue();
+        assertThat(call(HttpMethod.GET,"/api/intake/applications/"+id,null).getBody()).containsEntry("status","submitted");
+        assertThat(db.queryForObject("SELECT original_filename FROM application_requirements WHERE application_id=? AND requirement_code='PSA'",String.class,id))
+            .isEqualTo("fictional-qa.pdf");
+        header=new HttpHeaders();
+        header.setBearerAuth(token);
+        var download=rest.exchange("/api/applications/"+id+"/requirements/PSA/attachment",HttpMethod.GET,new HttpEntity<>(header),byte[].class);
+        assertThat(download.getStatusCode()).as("Registrar can retrieve submitted attachment").isEqualTo(HttpStatus.OK);
+        assertThat(download.getBody()).containsExactly(bytes);
+        assertThat(download.getHeaders().getContentDisposition().getFilename()).isEqualTo("fictional-qa.pdf");
+        assertThat(download.getHeaders().getCacheControl()).contains("no-store");
+        var checklist=call(HttpMethod.GET,"/api/applications/"+id+"/requirements",null);
+        assertThat((List<Map>)checklist.getBody().get("items"))
+            .anyMatch(item->"PSA".equals(item.get("code"))&&Boolean.TRUE.equals(item.get("attachmentAvailable")));
+
+        String foreign="foreign-"+UUID.randomUUID();
+        long foreignId=db.queryForObject("""
+            INSERT INTO users(username,email,full_name,password_hash) VALUES (?,?,?,?) RETURNING id
+            """,Long.class,foreign,foreign+"@example.invalid","Other Campus Registrar",encoder.encode("Test-password-123!"));
+        db.update("INSERT INTO user_role_grants(user_id,role_code,campus_id) VALUES (?,'ROLE_REGISTRAR',?)",foreignId,other);
+        String foreignToken=(String)rest.postForObject("/api/auth/login",Map.of("username",foreign,"password","Test-password-123!"),Map.class).get("accessToken");
+        String attachmentPath="/api/applications/"+id+"/requirements/PSA/attachment";
+        assertThat(call(HttpMethod.GET,attachmentPath,null,foreignToken).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(call(HttpMethod.GET,attachmentPath,null,null).getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+        assertThat(call(HttpMethod.GET,"/api/applications/"+app+"/requirements/PSA/attachment",null).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+    }
     long intake(Map<String,Object> input){var r=call(HttpMethod.POST,"/api/intake/applications",input);assertThat(r.getStatusCode()).isEqualTo(HttpStatus.CREATED);return ((Number)r.getBody().get("id")).longValue();}
     @Test void intakePersistsGuardiansAndExplicitReviewFeedsEnrollmentGates(){
         var input=intakeInput();long id=intake(input);
