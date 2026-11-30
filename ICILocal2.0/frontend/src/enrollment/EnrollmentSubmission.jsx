@@ -1570,11 +1570,12 @@ export default function EnrollmentSubmission({ standalone = false }) {
                   </button>
                 )}
                 {step < STEPS.length - 1 ? (
-                  <button type="button" className="button" onClick={handleNext} disabled={catalogLoading}>
+                  // Distinct keys: reusing one <button> would flip it to type="submit" mid-click and submit from step 5.
+                  <button key="next" type="button" className="button" onClick={handleNext} disabled={catalogLoading}>
                     Next
                   </button>
                 ) : (
-                  <button type="submit" className="button" disabled={submitting || catalogLoading}>
+                  <button key="submit" type="submit" className="button" disabled={submitting || catalogLoading}>
                     {submitting ? 'Submitting application…' : 'Submit application'}
                   </button>
                 )}

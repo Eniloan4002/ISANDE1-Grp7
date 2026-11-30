@@ -28,6 +28,11 @@ export function assignTeacher(classId, payload) {
   });
 }
 
+export function syncClassMembers(classId, { academicYearId, termId }) {
+  const query = new URLSearchParams({ academicYearId, termId });
+  return apiRequest(`/api/academic/class-offerings/${classId}/members/sync?${query}`, { method: 'POST' });
+}
+
 export function assignAdviser(sectionId, payload) {
   return apiRequest(`/api/academic/sections/${sectionId}/adviser`, {
     method: 'PUT',

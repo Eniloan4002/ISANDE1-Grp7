@@ -7,6 +7,7 @@ import {
   createClassOffering,
   loadAssignmentCatalog,
   loadAssignments,
+  syncClassMembers,
 } from './assignmentApi.js';
 import '../ui/redesign-screens.css';
 import './assignments.css';
@@ -51,11 +52,18 @@ export default function AcademicAssignments() {
     try {
       const result = await loadAssignmentCatalog();
       setCatalog(result);
-      setFilters(current => ({
-        academicYearId: current.academicYearId || optionValue(result.years[0]?.id),
-        termId: current.termId || optionValue(result.terms[0]?.id),
-        campusId: current.campusId || optionValue(result.campuses[0]?.id),
-      }));
+      setFilters(current => {
+        const academicYearId = current.academicYearId || optionValue(result.years[0]?.id);
+        // Default to a term of the selected year; the first term overall may belong to another year.
+        const firstTerm = result.terms.find(
+          term => optionValue(term.academic_year_id ?? term.academicYearId) === academicYearId,
+        );
+        return {
+          academicYearId,
+          termId: current.termId || optionValue(firstTerm?.id),
+          campusId: current.campusId || optionValue(result.campuses[0]?.id),
+        };
+      });
     } catch (requestFailure) {
       setError(requestError(requestFailure));
     } finally {
@@ -216,6 +224,23 @@ export default function AcademicAssignments() {
         version: row.version,
       });
       await refresh('Subject Teacher assignment saved.');
+    } catch (requestFailure) {
+      setError(requestError(requestFailure));
+    } finally {
+      setBusy('');
+    }
+  }
+
+  async function syncRoster(row) {
+    setBusy(`roster-${row.classId}`);
+    setError('');
+    try {
+      const result = await syncClassMembers(row.classId, {
+        academicYearId: Number(filters.academicYearId),
+        termId: Number(filters.termId),
+      });
+      const added = result?.addedMembers ?? 0;
+      await refresh(`${row.section} ${row.subjectCode} roster synced: ${added} student${added === 1 ? '' : 's'} added.`);
     } catch (requestFailure) {
       setError(requestError(requestFailure));
     } finally {
@@ -475,6 +500,9 @@ export default function AcademicAssignments() {
                               <td>
                                 <Button variant="secondary" onClick={() => saveTeacher(row)} disabled={disabled}>
                                   Save teacher
+                                </Button>{' '}
+                                <Button variant="secondary" onClick={() => syncRoster(row)} disabled={disabled}>
+                                  Sync roster
                                 </Button>
                               </td>
                             </tr>

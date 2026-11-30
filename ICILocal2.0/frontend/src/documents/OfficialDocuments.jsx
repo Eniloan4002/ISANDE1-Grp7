@@ -231,7 +231,7 @@ function IssueDocument({ policies, reference }) {
           {terms.map(term => <label key={term.enrollmentId}>
             <input type="checkbox" checked={chosen.includes(term.enrollmentId)}
               onChange={event => setChosen(current => (event.target.checked ? [...current, term.enrollmentId] : current.filter(id => id !== term.enrollmentId)))} />
-            <span><b>{term.academicYear} · {term.term}</b> <span className="ac-muted">{term.program}{term.gradeLevel ? ` · Grade ${term.gradeLevel}` : ''}{term.section ? ` · ${term.section}` : ''} · {term.status}</span></span>
+            <span><b>{term.academicYear} · {term.term}</b> <span className="ac-muted">{term.program}{term.gradeLevel ? ` · Grade ${String(term.gradeLevel).replace(/^Grade\s+/i, '')}` : ''}{term.section ? ` · ${term.section}` : ''} · {term.status}</span></span>
           </label>)}
         </fieldset>}
       </>}
