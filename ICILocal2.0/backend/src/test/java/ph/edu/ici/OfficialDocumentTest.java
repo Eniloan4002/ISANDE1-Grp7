@@ -114,6 +114,8 @@ class OfficialDocumentTest {
         assertThat(call(HttpMethod.POST,"/verify",input,token).getBody()).containsEntry("eligible",true);
         var change=policyInput("FORM137",true);change.put("version",policy.get("version"));
         var updated=call(HttpMethod.PUT,"/policies/"+policy.get("id"),change,token);assertThat(updated.getBody().get("approved_at")).isNull();
+        assertThat(call(HttpMethod.GET,so,null,token).getBody().get("policyChecks").toString())
+            .contains("status=POLICY_UNAPPROVED").doesNotContain("status=OK");
         assertThat(call(HttpMethod.POST,"/verify",input,token).getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
     }
     @Test void unresolvedMarksMissingCredentialsAndWithdrawalBlockIssuance(){
