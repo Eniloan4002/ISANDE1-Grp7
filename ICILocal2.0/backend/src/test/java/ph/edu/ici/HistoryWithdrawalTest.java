@@ -230,10 +230,13 @@ class HistoryWithdrawalTest {
         assertThat((List<Map>)directory.getBody().get("items"))
             .extracting(row->((Number)row.get("id")).longValue()).contains(student);
 
-        var history=call(HttpMethod.GET,detailPath,null,principal);
-        assertThat(history.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat((Map)history.getBody().get("student")).containsEntry("campus",null).containsEntry("program",null);
-        assertThat((List)history.getBody().get("terms")).hasSize(1);
+        String guidance=login(staff("ROLE_GUIDANCE",campus));
+        for(String viewer:List.of(principal,registrarToken,guidance)){
+            var history=call(HttpMethod.GET,detailPath,null,viewer);
+            assertThat(history.getStatusCode()).isEqualTo(HttpStatus.OK);
+            assertThat((Map)history.getBody().get("student")).containsEntry("campus",null).containsEntry("program",null);
+            assertThat((List)history.getBody().get("terms")).hasSize(1);
+        }
 
         String foreign=login(staff("ROLE_PRINCIPAL",otherCampus));
         assertThat(call(HttpMethod.GET,detailPath,null,foreign).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
