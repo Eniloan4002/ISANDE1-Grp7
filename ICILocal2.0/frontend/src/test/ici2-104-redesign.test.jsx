@@ -209,28 +209,27 @@ describe('ICI2-104 redesigned screens (chips, filters, two-pane overlaps, drawer
         : { items: [first, second], total: 2 },
     });
     try {
-    render(
-      <MemoryRouter initialEntries={['/academic/grade-approvals']}>
-        <GradeApprovals />
-      </MemoryRouter>
-    );
+      render(
+        <MemoryRouter initialEntries={['/academic/grade-approvals']}>
+          <GradeApprovals />
+        </MemoryRouter>
+      );
 
-    expect(await screen.findByRole('heading', { name: 'Per-subject approval summary' })).toBeInTheDocument();
-    expect(screen.getAllByText('0 unsubmitted').length).toBeGreaterThan(0);
-    expect(screen.getByText('Dela Cruz, Maria Angela')).toBeInTheDocument();
-    expect(screen.getByText('Reyes, Joshua Miguel')).toBeInTheDocument();
+      expect(await screen.findByRole('heading', { name: 'Per-subject approval summary' })).toBeInTheDocument();
+      expect(screen.getAllByText('0 unsubmitted').length).toBeGreaterThan(0);
+      expect(screen.getByText('Dela Cruz, Maria Angela')).toBeInTheDocument();
+      expect(screen.getByText('Reyes, Joshua Miguel')).toBeInTheDocument();
 
-    // Filter queue by clicking Mathematics 9 subject card
-    fireEvent.click(screen.getByRole('button', { name: /Mathematics 9/i }));
-    expect(screen.getByText('Dela Cruz, Maria Angela')).toBeInTheDocument();
-    expect(screen.queryByText('Reyes, Joshua Miguel')).not.toBeInTheDocument();
+      // Filter queue by clicking Mathematics 9 subject card
+      fireEvent.click(screen.getByRole('button', { name: /Mathematics 9/i }));
+      expect(screen.getByText('Dela Cruz, Maria Angela')).toBeInTheDocument();
+      expect(screen.queryByText('Reyes, Joshua Miguel')).not.toBeInTheDocument();
 
-    // Open full details in a Drawer
-    fireEvent.click(screen.getByRole('button', { name: 'Review request 101' }));
-    expect(await screen.findByRole('dialog', { name: 'Review correction #101' })).toBeInTheDocument();
-    expect(
-      await screen.findByText(/Quiz 4 and the periodical exam were encoded under the wrong learner/i)
-    ).toBeInTheDocument();
+      // Open full details in a Drawer
+      fireEvent.click(screen.getByRole('button', { name: 'Review request 101' }));
+      expect(await screen.findByRole('dialog', { name: 'Review correction #101' })).toBeInTheDocument();
+      expect(await screen.findAllByText(/Quiz 4 and the periodical exam were encoded under the wrong learner/i))
+        .toHaveLength(2);
     } finally {
       api.defaults.adapter = originalAdapter;
     }
