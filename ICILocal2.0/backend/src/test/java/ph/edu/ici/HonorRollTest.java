@@ -59,6 +59,40 @@ class HonorRollTest {
         long id=create();approve(id,1);var r=call(HttpMethod.GET,roll(),null,principal);assertThat(r.getStatusCode()).as(r.toString()).isEqualTo(HttpStatus.OK);var items=(List<Map>)r.getBody().get("items");assertThat(items).allSatisfy(i->assertThat(i).containsEntry("eligible",false).containsEntry("rank",null));
         assertThat((List)items.stream().filter(i->((Number)i.get("enrollmentId")).longValue()==inc).findFirst().orElseThrow().get("reasons")).contains("non_numeric_mark_INC");assertThat((List)items.stream().filter(i->((Number)i.get("enrollmentId")).longValue()==missing).findFirst().orElseThrow().get("reasons")).contains("missing_grade");assertThat((List)items.stream().filter(i->((Number)i.get("enrollmentId")).longValue()==draft).findFirst().orElseThrow().get("reasons")).contains("unfinalized_or_missing_grade");assertThat((List)items.stream().filter(i->((Number)i.get("enrollmentId")).longValue()==low).findFirst().orElseThrow().get("reasons")).contains("below_subject_minimum");
     }
+    @Test void policyExampleCanDistinguishAHighAverageFromEligibility() {
+        var example = new LinkedHashMap<String, Object>();
+        example.put("name", "Fictional failed subject with high weighted average");
+        example.put("values", List.of(74, 100));
+        example.put("expectedAverage", 93.50);
+        example.put("expectedCategory", null);
+        var configuredRules = rules();
+        configuredRules.put("examples", List.of(example));
+        assertThat(call(HttpMethod.POST, "/api/honors/policies", input(configuredRules), registrar).getStatusCode())
+                .isEqualTo(HttpStatus.CREATED);
+
+        example.put("expectedCategory", "Fictional distinction");
+        assertThat(call(HttpMethod.POST, "/api/honors/policies", input(configuredRules), registrar).getStatusCode())
+                .isEqualTo(HttpStatus.BAD_REQUEST);
+    }
+
+    @Test void ngAndDrpAreIneligibleUnderExistingRules() {
+        long noGrade = student("NoGrade");
+        long dropped = student("Dropped");
+        marks(noGrade, "NG", 99, "finalized");
+        marks(dropped, "DRP", 99, "finalized");
+        approve(create(), 1);
+
+        var response = call(HttpMethod.GET, roll(), null, principal);
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        var items = (List<Map>) response.getBody().get("items");
+        assertThat(items).hasSize(2).allSatisfy(item ->
+                assertThat(item).containsEntry("eligible", false).containsEntry("rank", null));
+        assertThat(items.stream().filter(item -> ((Number) item.get("enrollmentId")).longValue() == noGrade).findFirst())
+                .hasValueSatisfying(item -> assertThat((List<String>) item.get("reasons")).contains("non_numeric_mark_NG"));
+        assertThat(items.stream().filter(item -> ((Number) item.get("enrollmentId")).longValue() == dropped).findFirst())
+                .hasValueSatisfying(item -> assertThat((List<String>) item.get("reasons")).contains("non_numeric_mark_DRP"));
+    }
+
     @Test void policiesCanBeListedAndFilteredWithinTheCallersCampuses(){
         long draft=create();long approved=create();approve(approved,1);   // creating the second draft does not touch the first; approving it leaves one draft and one approved
         String scope="/api/honors/policies?campusId="+campus+"&programId="+program+"&gradeLevel=11&gradingPeriodId="+period;
