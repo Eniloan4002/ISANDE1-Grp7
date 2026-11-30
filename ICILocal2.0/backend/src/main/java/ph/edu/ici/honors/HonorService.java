@@ -109,6 +109,31 @@ public class HonorService {
         db.update("UPDATE honor_policies SET status='superseded',version=version+1 WHERE campus_id=:campus AND program_id=:program AND grade_level=:grade AND grading_period_id=:period AND status='approved'",p);
         db.update("UPDATE honor_policies SET status='approved',approval_reference=:reference,approved_by=current_setting('app.actor_id')::bigint,approved_at=current_timestamp,version=version+1 WHERE id=:id",p);return exposed(row(id,false,"honors.approve"));
     }
+    @Transactional(readOnly = true)
+    public Map<String, Object> referenceData() {
+        var scope = new TreeSet<>(access.campuses("honors.configure"));
+        scope.addAll(access.campuses("honors.approve"));
+        scope.addAll(access.campuses("reports.read"));
+        if (scope.isEmpty()) throw error(HttpStatus.FORBIDDEN, "Honor policy access is required.");
+
+        var params = Map.of("scope", scope);
+        return Map.of(
+                "campuses", db.queryForList("SELECT id,name FROM campuses WHERE id IN (:scope) ORDER BY name", params),
+                "academicYears", db.queryForList("SELECT id,label FROM academic_years ORDER BY label DESC", Map.of()),
+                "terms", db.queryForList("""
+                    SELECT id,name,academic_year_id AS "academicYearId" FROM academic_terms ORDER BY starts_on DESC,id
+                    """, Map.of()),
+                "gradingPeriods", db.queryForList("""
+                    SELECT id,code,term_id AS "termId" FROM grading_periods ORDER BY term_id,sequence
+                    """, Map.of()),
+                "gradeLevels", db.queryForList("""
+                    SELECT DISTINCT grade_level FROM sections
+                    WHERE campus_id IN (:scope) AND btrim(grade_level) <> '' ORDER BY grade_level
+                    """, params, String.class),
+                "programs", db.queryForList("SELECT id,code,name FROM programs ORDER BY name,id", Map.of()),
+                "subjects", db.queryForList("SELECT id,code,name FROM subjects WHERE active ORDER BY code,id", Map.of()));
+    }
+
     @Transactional(readOnly=true,isolation=Isolation.REPEATABLE_READ)
     public Map<String,Object> roll(long campus,long program,String grade,long period){
         allowed(campus,"reports.read");var p=new MapSqlParameterSource("campus",campus).addValue("program",program).addValue("grade",grade).addValue("period",period);

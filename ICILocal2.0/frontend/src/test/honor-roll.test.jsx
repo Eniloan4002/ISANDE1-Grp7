@@ -9,7 +9,7 @@ let mockRoles = ['registrar'];
 vi.mock('../auth/AuthContext.jsx', () => ({ useAuth: () => ({ roles: mockRoles }) }));
 vi.mock('../reporting/honorsApi.js', async importOriginal => ({
   ...(await importOriginal()),
-  loadHonorFilters: vi.fn(), loadPrograms: vi.fn(), loadSubjects: vi.fn(), loadPolicies: vi.fn(),
+  loadHonorFilters: vi.fn(), loadPolicies: vi.fn(),
   createPolicy: vi.fn(), updatePolicy: vi.fn(), approvePolicy: vi.fn(), loadHonorRoll: vi.fn(),
 }));
 
@@ -19,6 +19,8 @@ const filters = {
   terms: [{ id: 10, name: 'First Semester', academicYearId: 1 }],
   gradingPeriods: [{ id: 100, code: 'Q1', termId: 10 }],
   gradeLevels: ['11'],
+  programs: [{ id: 1, code: 'STEM', name: 'Science, Technology, Engineering and Mathematics' }],
+  subjects: [{ id: 1, code: 'MATH11', name: 'General Mathematics' }, { id: 2, code: 'SCI11', name: 'Earth Science' }],
 };
 const rules = {
   subjects: [{ subjectId: 1, weight: 1 }, { subjectId: 2, weight: 3 }], decimalPlaces: 2, rounding: 'HALF_UP', minimumSubjectGrade: 85,
@@ -33,8 +35,6 @@ function conflict(message) { return Object.assign(new Error(message), { status: 
 beforeEach(() => {
   mockRoles = ['registrar'];
   honors.loadHonorFilters.mockResolvedValue(filters);
-  honors.loadPrograms.mockResolvedValue([{ id: 1, code: 'STEM', name: 'Science, Technology, Engineering and Mathematics' }]);
-  honors.loadSubjects.mockResolvedValue([{ id: 1, code: 'MATH11', name: 'General Mathematics', active: true }, { id: 2, code: 'SCI11', name: 'Earth Science', active: true }]);
   honors.loadPolicies.mockResolvedValue({ items: [draft, approved], total: 2 });
   honors.loadHonorRoll.mockResolvedValue({
     policyId: 4, policyVersion: 3, approvalReference: 'Board resolution 12', total: 4,
@@ -59,8 +59,8 @@ async function chooseScope() {
 }
 
 describe('Honor roll screen', () => {
-  it('is routed for the registrar and principal', () => {
-    expect(pages.find(page => page.path === '/reporting/honor-roll').allowedRoles).toEqual(['registrar', 'principal']);
+  it('is routed for registrars, principals, and administrators', () => {
+    expect(pages.find(page => page.path === '/reporting/honor-roll').allowedRoles).toEqual(['registrar', 'principal', 'admin']);
   });
 
   it('shows ranked students with shared ranks, and ineligible students with reasons', async () => {
@@ -97,7 +97,8 @@ describe('Honor roll screen', () => {
     expect(screen.queryByRole('button', { name: 'Save draft' })).not.toBeInTheDocument();
   });
 
-  it('edits a draft and sends the rules with its version', async () => {
+  it.each(['registrar', 'admin'])('lets a %s edit a draft and save with its version', async role => {
+    mockRoles = [role];
     honors.updatePolicy.mockResolvedValue({ ...draft, version: 2 });
     await chooseScope();
     fireEvent.click(screen.getByRole('tab', { name: 'Honor policies' }));
@@ -123,6 +124,8 @@ describe('Honor roll screen', () => {
     expect(screen.queryByRole('button', { name: 'New draft' })).not.toBeInTheDocument();
     const row = (await screen.findByText('#5 · Grade 11')).closest('tr');
     fireEvent.click(within(row).getByRole('button', { name: 'View' }));
+    expect(await screen.findByLabelText('INC', { exact: true })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: 'Save draft' })).not.toBeInTheDocument();
     fireEvent.change(await screen.findByLabelText('School approval reference'), { target: { value: 'Minutes 7' } });
     fireEvent.click(screen.getByRole('button', { name: 'Approve policy' }));
     fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Approve' }));

@@ -3,7 +3,7 @@ import { useAuth } from '../auth/AuthContext.jsx';
 import { Failure } from '../EnrollmentWorkspace.jsx';
 import { Button, Dialog, StatTile, StatusChip } from '../ui/components.jsx';
 import {
-  approvePolicy, createPolicy, describeReason, loadHonorFilters, loadHonorRoll, loadPolicies, loadPrograms, loadSubjects,
+  approvePolicy, createPolicy, describeReason, loadHonorFilters, loadHonorRoll, loadPolicies,
   roundingModes, tiePolicy, updatePolicy,
 } from './honorsApi.js';
 import { categoryFor, weightedAverage } from './honorMath.js';
@@ -383,34 +383,21 @@ export default function HonorRoll() {
   const { roles = [] } = useAuth();
   const canConfigure = roles.includes('registrar') || roles.includes('admin');
   const canApprove = roles.includes('principal') || roles.includes('admin');
-  const [tab, setTab] = useState('roll');
+  const canCompute = roles.includes('registrar') || roles.includes('principal');
+  const [selectedTab, setTab] = useState('roll');
+  const tab = canCompute ? selectedTab : 'policies';
   const [options, setOptions] = useState(null);
-  const [programs, setPrograms] = useState([]);
-  const [subjects, setSubjects] = useState([]);
   const [error, setError] = useState('');
   const [scope, setScope] = useState(emptyScope);
 
   useEffect(() => {
     let active = true;
     loadHonorFilters().then(data => active && setOptions(data)).catch(failure => active && setError(failure?.message || 'The report filters could not be loaded.'));
-    // Names are a convenience: without access to these catalogs the screen falls back to ids from the policies.
-    loadPrograms().then(items => active && setPrograms(items)).catch(() => {});
-    loadSubjects().then(items => active && setSubjects((items ?? []).filter(item => item.active !== false))).catch(() => {});
     return () => { active = false; };
   }, []);
 
-  // Staff who cannot read the program catalog can still pick the programs that have policies.
-  useEffect(() => {
-    if (programs.length) return undefined;
-    let active = true;
-    loadPolicies({}).then(data => {
-      if (!active) return;
-      const ids = [...new Set((data?.items ?? []).map(item => item.program_id))];
-      setPrograms(current => (current.length ? current : ids.map(id => ({ id, name: `Program #${id}` }))));
-    }).catch(() => {});
-    return () => { active = false; };
-  }, [programs.length]);
-
+  const programs = options?.programs ?? [];
+  const subjects = options?.subjects ?? [];
   const complete = Object.values(scope).every(Boolean);
   return <div className="enrollment-workspace ac-screen rs-screen">
     <header className="page-heading">
@@ -421,7 +408,7 @@ export default function HonorRoll() {
     <Failure error={error} />
     <ScopePicker options={options} programs={programs} scope={scope} onChange={setScope} />
     <div className="rs-tabs" role="tablist" aria-label="Honor roll views">
-      <button type="button" role="tab" aria-selected={tab === 'roll'} onClick={() => setTab('roll')}>Honor roll</button>
+      {canCompute && <button type="button" role="tab" aria-selected={tab === 'roll'} onClick={() => setTab('roll')}>Honor roll</button>}
       <button type="button" role="tab" aria-selected={tab === 'policies'} onClick={() => setTab('policies')}>Honor policies</button>
     </div>
     {tab === 'roll'

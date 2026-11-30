@@ -158,6 +158,34 @@ class HonorRollTest {
         assertThat(call(HttpMethod.PUT,path,Map.of("version",3,"rules",rules()),registrar).getStatusCode()).isEqualTo(HttpStatus.CONFLICT);long replacement=create();approve(replacement,1);assertThat(call(HttpMethod.GET,path,null,principal).getBody()).containsEntry("status","superseded");assertThat(((Number)call(HttpMethod.GET,roll(),null,principal).getBody().get("policyId")).longValue()).isEqualTo(replacement);
         assertThat(db.queryForObject("SELECT count(*) FROM audit_logs WHERE table_name='honor_policies' AND new_data->>'id'=? AND actor_id IS NOT NULL",Integer.class,Long.toString(id))).isGreaterThanOrEqualTo(4);
     }
+    @Test void onlyRegistrarsAndAdministratorsCanConfigureDraftEligibility() {
+        String admin = login(staff("ROLE_ADMIN", campus));
+        String externalAdmin = login(staff("ROLE_ADMIN", other));
+        assertThat(call(HttpMethod.GET, roll(), null, admin).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        var reference = call(HttpMethod.GET, "/api/honors/reference-data", null, admin);
+        assertThat(reference.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat((List<Map>) reference.getBody().get("campuses"))
+                .hasSize(1).allSatisfy(item -> assertThat(((Number) item.get("id")).longValue()).isEqualTo(campus));
+        assertThat((List<?>) reference.getBody().get("subjects")).isNotEmpty();
+
+        var configured = rules();
+        configured.put("eligibility", Map.of("inc", "EXCLUDE_FROM_AVERAGE"));
+        assertThat(call(HttpMethod.POST, "/api/honors/policies", input(configured), principal).getStatusCode())
+                .isEqualTo(HttpStatus.FORBIDDEN);
+        var created = call(HttpMethod.POST, "/api/honors/policies", input(configured), admin);
+        assertThat(created.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        String path = "/api/honors/policies/" + created.getBody().get("id");
+        var update = Map.of("version", 1, "rules", configured);
+        for (String unprivileged : List.of(principal, teacherToken)) {
+            assertThat(call(HttpMethod.PUT, path, update, unprivileged).getStatusCode())
+                    .isEqualTo(HttpStatus.FORBIDDEN);
+        }
+        assertThat(call(HttpMethod.PUT, path, update, externalAdmin).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(call(HttpMethod.PUT, path, update, admin).getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(call(HttpMethod.PUT, path, Map.of("version", 2, "rules", configured), registrar).getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+    }
+
     @Test void duplicateWeightsThresholdsAndUnfinalizedMembershipCannotSlipThrough(){
         var duplicate=rules();duplicate.put("subjects",List.of(Map.of("subjectId",subject1,"weight",1),Map.of("subjectId",subject1,"weight",3)));assertThat(call(HttpMethod.POST,"/api/honors/policies",input(duplicate),registrar).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
         var zero=rules();zero.put("subjects",List.of(Map.of("subjectId",subject1,"weight",0)));assertThat(call(HttpMethod.POST,"/api/honors/policies",input(zero),registrar).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);

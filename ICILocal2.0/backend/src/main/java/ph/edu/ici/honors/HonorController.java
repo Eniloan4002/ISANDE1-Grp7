@@ -67,6 +67,11 @@ public class HonorController {
     @PostMapping("/policies/{id}/approve")
     @PreAuthorize("@accessPolicy.hasPermission('honors.approve')")
     public Map<String,Object> approve(@PathVariable long id,@Valid @RequestBody Approval input){return service.approve(id,input);}
-    @GetMapping("/roll") @PreAuthorize("@accessPolicy.hasPermission('reports.read')")
+    @GetMapping("/reference-data")
+    @PreAuthorize("@accessPolicy.hasPermission('honors.configure') or @accessPolicy.hasPermission('honors.approve') or @accessPolicy.hasPermission('reports.read')")
+    public Map<String,Object> referenceData() { return service.referenceData(); }
+
+    @GetMapping("/roll")
+    @PreAuthorize("@accessPolicy.hasPermission('reports.read')")
     public Map<String,Object> roll(@RequestParam long campusId,@RequestParam long programId,@RequestParam String gradeLevel,@RequestParam long gradingPeriodId){return service.roll(campusId,programId,gradeLevel,gradingPeriodId);}
 }
