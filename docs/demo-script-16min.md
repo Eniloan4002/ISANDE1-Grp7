@@ -392,6 +392,8 @@ Carlo appears in Michael's sheet with his original student number, and nobody re
 1. **Academic History** → search `Bautista` → **Carlos Dizon Bautista**.
 2. Show: STU-2023-1210, Enrolled, Cookery-1, Cookery Fundamentals Q1 **78.00\*** (submitted), **Incomplete 0 · None open**, **Credentials 4/4 Complete**.
 
+*If the panel notices **LRN: Not recorded** on this screen:* that is expected. The legacy record `STU-2023-1210` never had an LRN, and linking in step 3 reuses the existing student identity without copying the application's LRN (`121456789012`) onto it. The LRN stays on Carlo's application. Do not edit it live.
+
 **Academic Records representative script**
 
 “This is Carlo's record: the identity we verified, his enrollment and section, his credentials, and the resolved incomplete grade, all under the student number ICI first gave him.”
