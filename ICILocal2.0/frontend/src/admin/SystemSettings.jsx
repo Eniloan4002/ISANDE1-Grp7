@@ -190,13 +190,13 @@ export default function SystemSettings() {
       });
 
     // Best-effort audit lookup for "who last changed and when"
-    loadLatestSettingAudit('enrollment_attendance_windows', campusId, controller.signal).then(meta => {
+    loadLatestSettingAudit('enrollment_attendance_windows', campusId, termId, controller.signal).then(meta => {
       if (!controller.signal.aborted) setWindowAudit(meta);
     });
-    loadLatestSettingAudit('guidance_policies', campusId, controller.signal).then(meta => {
+    loadLatestSettingAudit('guidance_policies', campusId, termId, controller.signal).then(meta => {
       if (!controller.signal.aborted) setPolicyAudit(meta);
     });
-    loadLatestSettingAudit('school_calendar_days', campusId, controller.signal).then(meta => {
+    loadLatestSettingAudit('school_calendar_days', campusId, termId, controller.signal).then(meta => {
       if (!controller.signal.aborted) setCalendarAudit(meta);
     });
 
@@ -255,7 +255,7 @@ export default function SystemSettings() {
       });
       setWindowData(updated);
       setWindowNotice(`Attendance window saved (version ${updated.version}).`);
-      const freshAudit = await loadLatestSettingAudit('enrollment_attendance_windows', campusId);
+      const freshAudit = await loadLatestSettingAudit('enrollment_attendance_windows', campusId, termId);
       if (freshAudit) setWindowAudit(freshAudit);
     } catch (err) {
       setWindowSaveError(err?.message || 'Unable to save attendance window.');
@@ -280,7 +280,7 @@ export default function SystemSettings() {
       });
       setPolicyData(updated);
       setPolicyNotice(`Guidance risk thresholds saved (version ${updated.version}).`);
-      const freshAudit = await loadLatestSettingAudit('guidance_policies', campusId);
+      const freshAudit = await loadLatestSettingAudit('guidance_policies', campusId, termId);
       if (freshAudit) setPolicyAudit(freshAudit);
     } catch (err) {
       setPolicySaveError(err?.message || 'Unable to save guidance risk thresholds.');
@@ -318,7 +318,7 @@ export default function SystemSettings() {
       );
       setCalendarData(updated);
       setCalendarNotice(`Calendar updated for ${singleDay.date}.`);
-      const freshAudit = await loadLatestSettingAudit('school_calendar_days', campusId);
+      const freshAudit = await loadLatestSettingAudit('school_calendar_days', campusId, termId);
       if (freshAudit) setCalendarAudit(freshAudit);
     } catch (err) {
       setCalendarSaveError(err?.message || 'Unable to save calendar day.');
@@ -349,7 +349,7 @@ export default function SystemSettings() {
       const updated = await saveSchoolCalendar(campusId, termId, days, rangeForm.reason);
       setCalendarData(updated);
       setCalendarNotice(`Saved ${days.length} calendar days (${rangeForm.start} to ${rangeForm.end}).`);
-      const freshAudit = await loadLatestSettingAudit('school_calendar_days', campusId);
+      const freshAudit = await loadLatestSettingAudit('school_calendar_days', campusId, termId);
       if (freshAudit) setCalendarAudit(freshAudit);
     } catch (err) {
       setCalendarSaveError(err?.message || 'Unable to save school-day range.');
@@ -376,7 +376,7 @@ export default function SystemSettings() {
       setCalendarNotice(
         `Marked ${item.date} as ${!item.schoolDay ? 'school day' : 'non-school day'}.`
       );
-      const freshAudit = await loadLatestSettingAudit('school_calendar_days', campusId);
+      const freshAudit = await loadLatestSettingAudit('school_calendar_days', campusId, termId);
       if (freshAudit) setCalendarAudit(freshAudit);
     } catch (err) {
       setCalendarSaveError(err?.message || 'Unable to update calendar day.');

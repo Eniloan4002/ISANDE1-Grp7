@@ -30,12 +30,13 @@ public class AuditLogController {
         @RequestParam(required = false) Long userId,
         @RequestParam(defaultValue = "") String recordType,
         @RequestParam(required = false) Long campusId,
+        @RequestParam(required = false) Long termId,
         @RequestParam(defaultValue = "") String operation,
         @RequestParam(defaultValue = "") String search,
         @RequestParam(defaultValue = "0") int page,
         @RequestParam(defaultValue = "25") int size
     ) {
         Long effectiveActorId = actorId != null ? actorId : userId;
-        return service.list(from, to, effectiveActorId, recordType, campusId, operation, search, page, size);
+        return service.list(from, to, effectiveActorId, recordType, campusId, termId, operation, search, page, size);
     }
 }

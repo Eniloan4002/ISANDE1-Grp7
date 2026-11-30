@@ -64,14 +64,15 @@ export function saveSchoolCalendar(campusId, termId, days, reason) {
 }
 
 /**
- * Best-effort lookup of the latest audit entry for a given settings table and campus
+ * Best-effort lookup of the latest audit entry for a given settings table, campus, and academic term
  * so the UI can display who last changed a setting and when.
  */
-export async function loadLatestSettingAudit(recordType, campusId, signal) {
+export async function loadLatestSettingAudit(recordType, campusId, termId, signal) {
   try {
     const params = new URLSearchParams({
       recordType,
       campusId: String(campusId),
+      termId: String(termId),
       page: '0',
       size: '1',
     });

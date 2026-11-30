@@ -54,7 +54,7 @@ public class AcademicHistoryService {
                    concat_ws(' ',st.first_name,st.middle_name,st.last_name,st.suffix) AS name,
                    st.lrn,st.birth_date AS "birthDate",st.active,c.name AS campus,
                    p.code AS program,p.name AS "programName"
-            FROM students st JOIN campuses c ON c.id=st.campus_id JOIN programs p ON p.id=st.program_id
+            FROM students st LEFT JOIN campuses c ON c.id=st.campus_id LEFT JOIN programs p ON p.id=st.program_id
             WHERE st.id=:id AND\s"""+STUDENT_IN_SCOPE,Map.of("id",studentId,"scope",scope));
         if(students.isEmpty())throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Student not found.");
         var params=Map.<String,Object>of("student",studentId,"scope",scope);

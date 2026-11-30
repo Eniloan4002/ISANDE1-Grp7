@@ -120,6 +120,7 @@ public class AuditLogService {
         Long actorId,
         String recordType,
         Long campusId,
+        Long termId,
         String operation,
         String search,
         int page,
@@ -193,6 +194,10 @@ public class AuditLogService {
                  )
                 """);
             params.put("campusId", campusId);
+        }
+        if (termId != null) {
+            where.append(" AND coalesce(a.new_data, a.old_data)->>'term_id' = :termId");
+            params.put("termId", termId.toString());
         }
         if (!normalizedOp.isBlank()) {
             where.append(" AND a.operation = :operation");

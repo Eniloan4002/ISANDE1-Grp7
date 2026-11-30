@@ -211,8 +211,8 @@ function StudentRecord({ studentId, tab, onTab }) {
         <p className="ah-muted">
           <span title={student.studentNumber}>{shortStudentNumber(student.studentNumber)}</span>
           <span>LRN {student.lrn || 'not recorded'}</span>
-          <span>{student.program}{student.programName ? ` · ${student.programName}` : ''}</span>
-          <span>{student.campus}</span>
+          <span>{[student.program, student.programName].filter(Boolean).join(' · ') || 'Program not recorded'}</span>
+          <span>{student.campus || 'Campus not recorded'}</span>
         </p>
       </div>
       <div className="ah-record-actions">
