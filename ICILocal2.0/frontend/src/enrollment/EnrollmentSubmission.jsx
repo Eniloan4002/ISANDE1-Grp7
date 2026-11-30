@@ -1571,11 +1571,11 @@ export default function EnrollmentSubmission({ standalone = false }) {
                   </button>
                 )}
                 {step < STEPS.length - 1 ? (
-                  <button type="button" className="button" onClick={handleNext} disabled={catalogLoading}>
+                  <button key="next" type="button" className="button" onClick={handleNext} disabled={catalogLoading}>
                     Next
                   </button>
                 ) : (
-                  <button type="submit" className="button" disabled={submitting || catalogLoading}>
+                  <button key="submit" type="submit" className="button" disabled={submitting || catalogLoading}>
                     {submitting ? 'Submitting application…' : 'Submit application'}
                   </button>
                 )}
