@@ -15,6 +15,7 @@ import getpass
 import json
 import os
 import random
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -125,6 +126,23 @@ def main():
         print('  done:', step, flush=True)
 
     demo_password = os.environ.get('DEMO_PASSWORD') or getpass.getpass('Demo password for the bugo_* accounts: ')
+    admin_credentials = []
+
+    def admin_login():
+        """Sign in as the administrator, asking for the credentials at most once per run."""
+        if not admin_credentials:
+            admin_credentials.append(os.environ.get('BOOTSTRAP_ADMIN_USERNAME') or input('Administrator username: ').strip())
+            admin_credentials.append(os.environ.get('BOOTSTRAP_ADMIN_PASSWORD') or getpass.getpass('Administrator password: '))
+        # demo-up.py treats the backend as up on its first HTTP answer, but the bootstrap administrator is created
+        # just after Tomcat starts listening, so a first sign-in on a fresh database can briefly return 401.
+        deadline = time.time() + 30
+        while True:
+            try:
+                return Api(base).login(*admin_credentials)
+            except RuntimeError as error:
+                if 'HTTP 401' not in str(error) or time.time() > deadline:
+                    raise
+                time.sleep(2)
     registrar = Api(base)
 
     def manifest_matches_database():
@@ -162,8 +180,7 @@ def main():
 
     # 1. Administrator: persona names and the Iligan-only registrar for the campus-access aside.
     if not done('accounts'):
-        admin_name = os.environ.get('BOOTSTRAP_ADMIN_USERNAME') or input('Administrator username: ').strip()
-        admin = Api(base).login(admin_name, os.environ.get('BOOTSTRAP_ADMIN_PASSWORD') or getpass.getpass('Administrator password: '))
+        admin = admin_login()
         try:
             bugo_campus = next(c['id'] for c in admin.call('/admin/accounts/reference-data')['campuses'] if c['code'] == 'BUGO')
             for username, full_name in PERSONAS.items():
@@ -193,20 +210,26 @@ def main():
     try:
         # 1b. Academic setup (years, terms, grading periods, subjects), so no manual Setup-screen work is needed. Idempotent.
         if not done('setup'):
-            have_subjects = {s['code'] for s in items(registrar.call('/setup/subjects'))}
-            for code, name in SETUP_SUBJECTS:
-                if code not in have_subjects:
-                    registrar.call('/setup/subjects', 'POST', {'code': code, 'name': name, 'units': 1, 'active': True})
-            for label, y_start, y_end, terms in SETUP_YEARS:
-                existing_year = next((y for y in items(registrar.call('/setup/academic-years')) if y['label'] == label), None)
-                year_row = existing_year or registrar.call('/setup/academic-years', 'POST', {'label': label, 'startsOn': y_start, 'endsOn': y_end})
-                for t_code, t_name, t_start, t_end, periods in terms:
-                    existing_term = next((t for t in items(registrar.call(f"/setup/terms?academicYearId={year_row['id']}")) if t['code'] == t_code), None)
-                    term_row = existing_term or registrar.call('/setup/terms', 'POST', {'academicYearId': year_row['id'], 'code': t_code, 'name': t_name, 'startsOn': t_start, 'endsOn': t_end})
-                    have_periods = {p['code'] for p in items(registrar.call(f"/setup/grading-periods?termId={term_row['id']}"))}
-                    for p_code, sequence, p_start, p_end in periods:
-                        if p_code not in have_periods:
-                            registrar.call('/setup/grading-periods', 'POST', {'termId': term_row['id'], 'code': p_code, 'sequence': sequence, 'startsOn': p_start, 'endsOn': p_end})
+            # Subjects, years, terms and grading periods are global setup: since ICI2-91 only setup.manage
+            # (administrators) may create them, so this part runs as the administrator.
+            admin = admin_login()
+            try:
+                have_subjects = {s['code'] for s in items(admin.call('/setup/subjects'))}
+                for code, name in SETUP_SUBJECTS:
+                    if code not in have_subjects:
+                        admin.call('/setup/subjects', 'POST', {'code': code, 'name': name, 'units': 1, 'active': True})
+                for label, y_start, y_end, terms in SETUP_YEARS:
+                    existing_year = next((y for y in items(admin.call('/setup/academic-years')) if y['label'] == label), None)
+                    year_row = existing_year or admin.call('/setup/academic-years', 'POST', {'label': label, 'startsOn': y_start, 'endsOn': y_end})
+                    for t_code, t_name, t_start, t_end, periods in terms:
+                        existing_term = next((t for t in items(admin.call(f"/setup/terms?academicYearId={year_row['id']}")) if t['code'] == t_code), None)
+                        term_row = existing_term or admin.call('/setup/terms', 'POST', {'academicYearId': year_row['id'], 'code': t_code, 'name': t_name, 'startsOn': t_start, 'endsOn': t_end})
+                        have_periods = {p['code'] for p in items(admin.call(f"/setup/grading-periods?termId={term_row['id']}"))}
+                        for p_code, sequence, p_start, p_end in periods:
+                            if p_code not in have_periods:
+                                admin.call('/setup/grading-periods', 'POST', {'termId': term_row['id'], 'code': p_code, 'sequence': sequence, 'startsOn': p_start, 'endsOn': p_end})
+            finally:
+                admin.logout()
             ref0 = registrar.call('/intake/reference-data')
             bugo0 = next(c for c in ref0['campuses'] if c['code'] == 'BUGO')
             term0 = next(t for t in ref0['terms'] if t['academicYear'] == YEAR and t['code'] == TERM_CODE)
