@@ -12,7 +12,7 @@ The story then passes through Academic Records (Carlo is submitted as INC and re
 
 The longer 30-minute version, with optional asides, is [final-defense-demo-script.md](final-defense-demo-script.md). The prototype it is compared against is [prototype/DEMO_SCENARIO.md](../prototype/DEMO_SCENARIO.md).
 
-**Rehearsal status (2026-11-30, Docker database):** steps 1–9 and the 403 check in step 12 were clicked through in the browser as the role accounts, twice from a freshly restored database, and the on-screen results match. **Steps 10, 11 and the Official Documents check in step 12 were not re-clicked in this pass**; they come from the longer script, which was run end to end on the same day, so rehearse them once. Also not done: a stopwatch run, and **Export CSV/PDF** (it downloads a file).
+**Rehearsal status (2026-11-30, Docker database):** all 12 steps were clicked through in the browser as the role accounts, including step 10 (proposed grade 78 → case closed), step 11 (Academic History) and the step 12 checks (Form 137 Blocked, teacher 403), and the on-screen results match. Not done: a stopwatch run, and **Export CSV/PDF** (it downloads a file).
 
 ## Cast and system accounts
 
@@ -244,7 +244,7 @@ Instead of creating a second student, Carlo's application is linked to his exist
 | Form 137 / Report Card | Pending | `Requested from Iligan City National High School.` |
 | Good Moral | Missing | `Not yet released by previous school.` |
 
-2. Scroll to **Verification history**: each change shows *Unrecorded → status*, by R. Santos, with a time.
+2. Scroll to **Verification history**: each change shows *old status → new status*, by R. Santos, with a time. Certificate of Completion and PSA read *pending → submitted* (Carlo's portal uploads already created them as pending); Form 137 and Good Moral read *Unrecorded → …* because he did not upload them.
 3. **Continue to attendance**: Documents **Incomplete**, and the only action is **Open checklist**. *That is the gate.*
 4. Back in the drawer set Form 137 → `Submitted` (`Original received from Iligan City NHS.`) and Good Moral → `Submitted` (`Original submitted by guardian.`). Meter: **4 of 4 submitted**.
 5. **Continue to attendance** → **Record attendance: Carlo Bautista**. **Confirm enrollment** is disabled (*Present attendance: Not verified*).
