@@ -3,6 +3,7 @@
 #   scripts/demo-up.sh            bring everything up; seed only if the database is empty
 #   scripts/demo-up.sh --fresh    wipe the demo database, seed it from zero, and save a snapshot
 #   scripts/demo-up.sh --restore  restore the saved pre-demo snapshot (run this before every rehearsal)
+#   scripts/demo-up.sh --stop     shut the demo down (frontend, backend, database); data is kept
 # Needs .env (DB_PASSWORD, JWT_SECRET, BOOTSTRAP_ADMIN_*) and DEMO_PASSWORD in the environment or in .env.demo-final.
 # Local demo database only. All records are fictional.
 set -euo pipefail
@@ -16,9 +17,17 @@ up() { [ "$(curl -s -o /dev/null -w '%{http_code}' -m 3 "$1" || true)" != "000" 
 
 [ -f .env ] || { echo "Missing .env (copy .env.example and fill it in)."; exit 1; }
 set -a; . ./.env; [ -f .env.demo-final ] && . ./.env.demo-final; set +a
-if [ -z "${DEMO_PASSWORD:-}" ]; then read -rsp "Demo password for the bugo_* accounts (12+ characters): " DEMO_PASSWORD; echo; export DEMO_PASSWORD; fi
+if [ "$MODE" != "--stop" ] && [ -z "${DEMO_PASSWORD:-}" ]; then read -rsp "Demo password for the bugo_* accounts (12+ characters): " DEMO_PASSWORD; echo; export DEMO_PASSWORD; fi
 export JWT_TTL_MINUTES=60            # the default 15 minutes expires mid-demo
 export BOOTSTRAP_ADMIN_ENABLED=true  # only creates the admin when it is missing; never resets one
+
+if [ "$MODE" = "--stop" ]; then
+  echo "Stopping the demo..."
+  for port in 5173 8081; do pids=$(lsof -ti tcp:$port -sTCP:LISTEN 2>/dev/null || true); [ -n "$pids" ] && kill $pids || true; done
+  dc stop database >/dev/null
+  echo "Stopped: frontend, backend and database. Your data is kept. Start again with: scripts/demo-up.sh"
+  exit 0
+fi
 
 echo "1/4 Database"
 dc up -d --wait database >/dev/null

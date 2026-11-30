@@ -5,6 +5,7 @@ Works on Windows, macOS and Linux (Python 3 standard library only).
     python scripts/demo-up.py            bring everything up; seeds only an empty database
     python scripts/demo-up.py --fresh    wipe the demo database, seed it from zero, save a snapshot
     python scripts/demo-up.py --restore  restore the saved pre-demo snapshot (before every rehearsal)
+    python scripts/demo-up.py --stop     shut the demo down (backend, frontend, database); data is kept
 
 On Windows use:  py scripts\\demo-up.py --fresh
 
@@ -98,17 +99,21 @@ def listening_pids(port):
     return pids
 
 
-def stop_backend():
-    for pid in listening_pids(8081):
+def stop_port(port, url):
+    for pid in listening_pids(port):
         if WINDOWS:
             subprocess.run(['taskkill', '/PID', pid, '/T', '/F'], capture_output=True)
         else:
             subprocess.run(['kill', pid], capture_output=True)
     for _ in range(15):
-        if not is_up(BACKEND_URL):
+        if not is_up(url):
             return
         time.sleep(1)
-    fail('Something is still using port 8081. Close the old backend window and try again.')
+    fail(f'Something is still using port {port}. Close it manually and try again.')
+
+
+def stop_backend():
+    stop_port(8081, BACKEND_URL)
 
 
 def start_detached(cmd, cwd, env, log_name):
@@ -123,15 +128,15 @@ def start_detached(cmd, cwd, env, log_name):
 
 def main():
     mode = sys.argv[1] if len(sys.argv) > 1 else ''
-    if mode not in ('', '--fresh', '--restore'):
-        fail('Use --fresh, --restore, or no option.')
+    if mode not in ('', '--fresh', '--restore', '--stop'):
+        fail('Use --fresh, --restore, --stop, or no option.')
 
     if not (ROOT / '.env').exists():
         fail('Missing .env in the repo root. Copy .env.example to .env and fill it in (see the README).')
     env = dict(os.environ)
     env.update(load_env(ROOT / '.env'))
     env.update(load_env(ROOT / '.env.demo-final'))
-    if not env.get('DEMO_PASSWORD'):
+    if mode != '--stop' and not env.get('DEMO_PASSWORD'):
         env['DEMO_PASSWORD'] = getpass.getpass('Demo password for the bugo_* accounts (12+ characters): ')
     env['JWT_TTL_MINUTES'] = '60'              # the default 15 minutes expires mid-demo
     env['BOOTSTRAP_ADMIN_ENABLED'] = 'true'    # only creates the admin when it is missing; never resets one
@@ -141,6 +146,14 @@ def main():
                        ('npm', 'Install Node.js 22.12 or later.')):
         if not shutil.which(tool):
             fail(f'`{tool}` was not found. {hint}')
+
+    if mode == '--stop':
+        print('Stopping the demo...')
+        stop_port(5173, FRONTEND_URL)
+        stop_backend()
+        compose(env, 'stop', 'database', capture_output=True)
+        print('Stopped: frontend, backend and database. Your data is kept. Start again with: python scripts/demo-up.py')
+        return
 
     print('1/4 Database')
     result = compose(env, 'up', '-d', '--wait', 'database', capture_output=True, text=True)

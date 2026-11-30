@@ -46,6 +46,7 @@ Everything below must exist before the panel arrives. Nothing in the demo should
 python3 scripts/demo-up.py --fresh     # wipe, then Postgres + backend + all demo data + frontend, and save a snapshot (about a minute)
 python3 scripts/demo-up.py --restore   # before every rehearsal: put the database back to the saved snapshot
 python3 scripts/demo-up.py             # just make sure everything is running (seeds only an empty database)
+python3 scripts/demo-up.py --stop      # shut everything down when you are finished (data is kept)
 ```
 
    It starts Docker Postgres, starts the backend with `JWT_TTL_MINUTES=60` (the default 15 expires mid-demo), creates the `bugo_*` accounts, the academic setup, the Bugo attendance window, 78 applicants, sections, assignments, Q1 grades and policies, and starts the frontend. A seed manifest left over from an older database is detected and ignored. It ends with `DEMO DATA READY`, and the demo can start at Part 1. Under the hood it runs `scripts/seed-final-demo.py`; logs are in `.demo-backend.log` and `.demo-frontend.log`.
@@ -113,6 +114,17 @@ The demo password is the one you chose when you first ran the setup. If the sign
 1. Make sure Docker Desktop is running, then run `python3 scripts/demo-up.py --restore` (Windows: `py scripts\demo-up.py --restore`). It takes seconds and leaves the system exactly as it was after seeding.
 2. Open the five browser tabs from the table above and sign in (60-minute sessions).
 3. Start at Part 1. If a rehearsal goes wrong halfway, run `--restore` again and reopen or reload the tabs.
+
+**When you are finished (close the demo)**
+
+1. Close the browser tabs. (Optional: click **Sign out** in each tab first.)
+2. Stop the services from the repo root:
+
+```bash
+python3 scripts/demo-up.py --stop     # Windows: py scripts\demo-up.py --stop
+```
+
+   This stops the frontend, the backend and the database container. Nothing is deleted, so the demo data and the snapshot are still there. Start again later with `python3 scripts/demo-up.py` (or `--restore` for a clean start). To free the space completely, quit Docker Desktop as well.
 
 **If something doesn't work**
 

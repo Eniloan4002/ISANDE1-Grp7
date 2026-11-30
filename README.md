@@ -123,6 +123,7 @@ Run these in a terminal (double-clicking a script only opens it in an editor). O
 python3 scripts/demo-up.py --fresh     # wipe and rebuild: Postgres, backend, seeded data, frontend, snapshot
 python3 scripts/demo-up.py --restore   # before each rehearsal: return to the clean pre-demo state
 python3 scripts/demo-up.py             # make sure everything is running
+python3 scripts/demo-up.py --stop      # shut everything down when you are done (data is kept)
 ```
 
 Then open [localhost:5173/sign-in](http://localhost:5173/sign-in) and follow the [16-minute demo script](docs/demo-script-16min.md), which also has first-time setup and troubleshooting. The longer [30-minute script](docs/final-defense-demo-script.md), the [legacy data files](docs/demo-data/README.md) and the [prototype scenario](prototype/DEMO_SCENARIO.md) it is compared against are alongside it. The demo accounts (`bugo_registrar`, `bugo_teacher`, `bugo_adviser`, `bugo_guidance`) share the password you choose on the first run; it is never committed.
