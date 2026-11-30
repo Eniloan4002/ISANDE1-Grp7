@@ -226,10 +226,13 @@ describe('Enrollment Submission (ICI2-68)', () => {
     await screen.findByText('Step 5 of 6');
     fireEvent.change(screen.getByLabelText(/Primary Guardian Name/i), { target: { value: 'Elena Santos' } });
     fireEvent.change(screen.getByLabelText(/Guardian Contact Number/i), { target: { value: '09179876543' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+    const guardianNext = screen.getByRole('button', { name: 'Next' });
+    fireEvent.click(guardianNext);
 
     // Step 6: Upload Requirements & Review
     await screen.findByText('Step 6 of 6');
+    expect(guardianNext).not.toBeInTheDocument();
+    expect(submittedFormData).toBeNull();
     const psaInput = screen.getByLabelText('Upload PSA Birth Certificate');
 
     // Reject unsupported file format

@@ -26,7 +26,14 @@ async function failure(original) {
 }
 
 function fileName(response, fallback) {
-  const match = /filename="?([^";]+)"?/.exec(response.headers?.['content-disposition'] || '');
+  const disposition = response.headers?.['content-disposition'] || '';
+  const encoded = /filename\*=UTF-8'[^']*'([^;]+)/i.exec(disposition);
+  if (encoded) {
+    try {
+      return decodeURIComponent(encoded[1].trim());
+    } catch { /* fall back to the plain filename */ }
+  }
+  const match = /filename="?([^";]+)"?/.exec(disposition);
   return match ? match[1] : fallback;
 }
 

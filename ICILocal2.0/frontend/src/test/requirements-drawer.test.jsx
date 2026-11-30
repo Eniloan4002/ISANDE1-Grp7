@@ -3,8 +3,10 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { MemoryRouter } from 'react-router';
 import RequirementsScreen from '../enrollment/RequirementsScreen.jsx';
 import { apiRequest } from '../api.js';
+import { downloadFile } from '../api/download.js';
 
 vi.mock('../api.js', () => ({ apiRequest: vi.fn() }));
+vi.mock('../api/download.js', () => ({ downloadFile: vi.fn() }));
 
 const row = { id: 10, applicationNumber: 'APP-10', name: 'Ana Santos', lrn: '123456789012', category: 'new', program: 'STEM', requirementsStatus: 'Pending' };
 const item = (code, name, extra = {}) => ({ code, name, mandatory: true, status: 'pending', version: 0, notes: null, ...extra });
@@ -54,6 +56,22 @@ describe('Requirements checklist drawer (ICI2-98)', () => {
     expect(within(drawer).getByText('Original seen')).toBeInTheDocument();
     expect(within(drawer).getByRole('meter', { name: 'Mandatory documents' })).toHaveAttribute('aria-valuetext', '1 of 3 submitted');
     expect(within(drawer).queryByLabelText('Status: PSA')).not.toBeInTheDocument();
+  });
+
+  it('downloads stored attachments and hides download for metadata-only records', async () => {
+    Object.assign(detail.workflow.checklist.items[0], { attachmentAvailable: true, originalFilename: 'birth certificate.pdf' });
+    Object.assign(detail.workflow.checklist.items[1], { attachmentAvailable: false, originalFilename: 'old upload.pdf' });
+    downloadFile.mockRejectedValueOnce(new Error('Download unavailable.')).mockResolvedValueOnce('birth certificate.pdf');
+    show();
+
+    const button = await screen.findByRole('button', { name: 'Download birth certificate.pdf' });
+    expect(screen.queryByRole('button', { name: 'Download old upload.pdf' })).not.toBeInTheDocument();
+    fireEvent.click(button);
+    expect(await screen.findByRole('alert')).toHaveTextContent('Download unavailable.');
+    expect(downloadFile).toHaveBeenCalledWith('/applications/10/requirements/PSA/attachment', { fallbackName: 'birth certificate.pdf' });
+    fireEvent.click(button);
+    await waitFor(() => expect(button).toBeEnabled());
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
   it('edits a credential inline and saves with the existing API call and version', async () => {
