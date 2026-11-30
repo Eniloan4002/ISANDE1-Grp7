@@ -4,14 +4,8 @@ import { query } from '../api/download.js';
 export const roundingModes = [['HALF_UP', 'Round half up'], ['HALF_EVEN', 'Round half to even'], ['DOWN', 'Truncate (round down)']];
 export const tiePolicy = 'competition_include_all';
 
-/** Campuses, grading periods and grade levels the caller may report on. */
-export const loadHonorFilters = () => apiRequest('/api/reports/filter-options');
-
-/** Programs come from the enrollment catalog; staff without it see program ids instead of names. */
-export const loadPrograms = () => apiRequest('/api/enrollment/reference-data').then(data => data?.programs ?? []);
-
-/** Subject names come from academic setup; staff without it see subject ids instead of names. */
-export const loadSubjects = () => apiRequest('/api/setup/subjects');
+/** Campus-scoped policy and roll reference data. */
+export const loadHonorFilters = () => apiRequest('/api/honors/reference-data');
 
 export const loadPolicies = (scope, options = {}) =>
   apiRequest(`/api/honors/policies${query({ ...scope, size: 100 })}`, options);
@@ -36,6 +30,9 @@ const reasonText = {
   pending_grade_correction: 'A grade correction is still pending',
   unfinalized_or_missing_grade: 'A grade is not finalized yet',
   missing_grade: 'A grade is missing',
+  excluded_missing_grade: 'A missing grade was excluded from the average',
+  included_below_subject_minimum: 'A grade below the subject minimum counted toward the average',
+  no_numeric_grades: 'There are no numeric grades to average',
   below_subject_minimum: 'A subject grade is below the minimum',
   below_honor_threshold: 'Average is below every honor category',
 };
@@ -43,6 +40,7 @@ const reasonText = {
 /** Plain-language text for an ineligibility code from the honor-roll computation. */
 export function describeReason(code) {
   if (reasonText[code]) return reasonText[code];
+  if (code.startsWith('excluded_mark_')) return `A ${code.slice('excluded_mark_'.length)} mark was excluded from the average`;
   const mark = /^non_numeric_mark_(.+)$/.exec(code);
   if (mark) return `Marked ${mark[1]} instead of a numeric grade`;
   return String(code).replaceAll('_', ' ');

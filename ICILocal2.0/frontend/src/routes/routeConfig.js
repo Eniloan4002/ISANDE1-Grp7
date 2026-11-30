@@ -106,6 +106,7 @@ export const roleSections = [
       { path: '/administration/users', label: 'User Accounts' },
       { path: '/administration/system-settings', label: 'System Settings' },
       { path: '/administration/audit-log', label: 'Audit Log' },
+      { path: '/reporting/honor-roll', label: 'Honor Roll' },
     ] }, { label: 'Data Migration', pages: [
       { path: '/migration/legacy-imports', label: 'Legacy Import Review' },
       { path: '/migration/reconciliation', label: 'Cutover Reconciliation' },

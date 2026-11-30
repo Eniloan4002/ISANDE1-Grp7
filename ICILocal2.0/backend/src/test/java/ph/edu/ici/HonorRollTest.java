@@ -59,6 +59,78 @@ class HonorRollTest {
         long id=create();approve(id,1);var r=call(HttpMethod.GET,roll(),null,principal);assertThat(r.getStatusCode()).as(r.toString()).isEqualTo(HttpStatus.OK);var items=(List<Map>)r.getBody().get("items");assertThat(items).allSatisfy(i->assertThat(i).containsEntry("eligible",false).containsEntry("rank",null));
         assertThat((List)items.stream().filter(i->((Number)i.get("enrollmentId")).longValue()==inc).findFirst().orElseThrow().get("reasons")).contains("non_numeric_mark_INC");assertThat((List)items.stream().filter(i->((Number)i.get("enrollmentId")).longValue()==missing).findFirst().orElseThrow().get("reasons")).contains("missing_grade");assertThat((List)items.stream().filter(i->((Number)i.get("enrollmentId")).longValue()==draft).findFirst().orElseThrow().get("reasons")).contains("unfinalized_or_missing_grade");assertThat((List)items.stream().filter(i->((Number)i.get("enrollmentId")).longValue()==low).findFirst().orElseThrow().get("reasons")).contains("below_subject_minimum");
     }
+    @Test void policyExampleCanDistinguishAHighAverageFromEligibility() {
+        var example = new LinkedHashMap<String, Object>();
+        example.put("name", "Fictional failed subject with high weighted average");
+        example.put("values", List.of(74, 100));
+        example.put("expectedAverage", 93.50);
+        example.put("expectedCategory", null);
+        var configuredRules = rules();
+        configuredRules.put("examples", List.of(example));
+        assertThat(call(HttpMethod.POST, "/api/honors/policies", input(configuredRules), registrar).getStatusCode())
+                .isEqualTo(HttpStatus.CREATED);
+
+        example.put("expectedCategory", "Fictional distinction");
+        assertThat(call(HttpMethod.POST, "/api/honors/policies", input(configuredRules), registrar).getStatusCode())
+                .isEqualTo(HttpStatus.BAD_REQUEST);
+    }
+
+    @Test void ngAndDrpAreIneligibleUnderExistingRules() {
+        long noGrade = student("NoGrade");
+        long dropped = student("Dropped");
+        marks(noGrade, "NG", 99, "finalized");
+        marks(dropped, "DRP", 99, "finalized");
+        approve(create(), 1);
+
+        var response = call(HttpMethod.GET, roll(), null, principal);
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        var items = (List<Map>) response.getBody().get("items");
+        assertThat(items).hasSize(2).allSatisfy(item ->
+                assertThat(item).containsEntry("eligible", false).containsEntry("rank", null));
+        assertThat(items.stream().filter(item -> ((Number) item.get("enrollmentId")).longValue() == noGrade).findFirst())
+                .hasValueSatisfying(item -> assertThat((List<String>) item.get("reasons")).contains("non_numeric_mark_NG"));
+        assertThat(items.stream().filter(item -> ((Number) item.get("enrollmentId")).longValue() == dropped).findFirst())
+                .hasValueSatisfying(item -> assertThat((List<String>) item.get("reasons")).contains("non_numeric_mark_DRP"));
+    }
+
+    @Test void approvedExceptionsControlWeightsAndExplainAdjustments() {
+        long incomplete = student("Incomplete");
+        long missing = student("Missing");
+        long belowMinimum = student("BelowMinimum");
+        long noGrade = student("NoGrade");
+        long noNumeric = student("NoNumeric");
+        marks(incomplete, "INC", 96, "finalized");
+        marks(missing, 94, 99, "finalized");
+        db.update("DELETE FROM grades WHERE enrollment_id=? AND class_id=?", missing, class2);
+        marks(belowMinimum, 74, 100, "finalized");
+        marks(noGrade, "NG", 99, "finalized");
+
+        long policyId = create();
+        var configured = rules();
+        configured.put("eligibility", Map.of(
+                "allowBelowMinimum", true, "inc", "EXCLUDE_FROM_AVERAGE", "missing", "EXCLUDE_FROM_AVERAGE"));
+        var update = call(HttpMethod.PUT, "/api/honors/policies/" + policyId,
+                Map.of("version", 1, "rules", configured), registrar);
+        assertThat(update.getStatusCode()).isEqualTo(HttpStatus.OK);
+        approve(policyId, 2);
+
+        var response = call(HttpMethod.GET, roll(), null, principal);
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        var items = (List<Map>) response.getBody().get("items");
+        assertThat(honorItem(items, incomplete)).containsEntry("average", 96.0).containsEntry("eligible", true);
+        assertThat(honorItem(items, missing)).containsEntry("average", 94.0).containsEntry("eligible", true);
+        assertThat(honorItem(items, belowMinimum)).containsEntry("average", 93.5).containsEntry("eligible", true);
+        assertThat(honorItem(items, belowMinimum).get("adjustments")).isEqualTo(List.of("included_below_subject_minimum"));
+        assertThat(honorItem(items, noGrade)).containsEntry("eligible", false);
+        assertThat(honorItem(items, noNumeric)).containsEntry("eligible", false).containsEntry("average", null);
+        assertThat(honorItem(items, noNumeric).get("reasons")).isEqualTo(List.of("no_numeric_grades"));
+    }
+
+    private Map honorItem(List<Map> items, long enrollmentId) {
+        return items.stream().filter(item -> ((Number) item.get("enrollmentId")).longValue() == enrollmentId)
+                .findFirst().orElseThrow();
+    }
+
     @Test void policiesCanBeListedAndFilteredWithinTheCallersCampuses(){
         long draft=create();long approved=create();approve(approved,1);   // creating the second draft does not touch the first; approving it leaves one draft and one approved
         String scope="/api/honors/policies?campusId="+campus+"&programId="+program+"&gradeLevel=11&gradingPeriodId="+period;
@@ -86,6 +158,34 @@ class HonorRollTest {
         assertThat(call(HttpMethod.PUT,path,Map.of("version",3,"rules",rules()),registrar).getStatusCode()).isEqualTo(HttpStatus.CONFLICT);long replacement=create();approve(replacement,1);assertThat(call(HttpMethod.GET,path,null,principal).getBody()).containsEntry("status","superseded");assertThat(((Number)call(HttpMethod.GET,roll(),null,principal).getBody().get("policyId")).longValue()).isEqualTo(replacement);
         assertThat(db.queryForObject("SELECT count(*) FROM audit_logs WHERE table_name='honor_policies' AND new_data->>'id'=? AND actor_id IS NOT NULL",Integer.class,Long.toString(id))).isGreaterThanOrEqualTo(4);
     }
+    @Test void onlyRegistrarsAndAdministratorsCanConfigureDraftEligibility() {
+        String admin = login(staff("ROLE_ADMIN", campus));
+        String externalAdmin = login(staff("ROLE_ADMIN", other));
+        assertThat(call(HttpMethod.GET, roll(), null, admin).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        var reference = call(HttpMethod.GET, "/api/honors/reference-data", null, admin);
+        assertThat(reference.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat((List<Map>) reference.getBody().get("campuses"))
+                .hasSize(1).allSatisfy(item -> assertThat(((Number) item.get("id")).longValue()).isEqualTo(campus));
+        assertThat((List<?>) reference.getBody().get("subjects")).isNotEmpty();
+
+        var configured = rules();
+        configured.put("eligibility", Map.of("inc", "EXCLUDE_FROM_AVERAGE"));
+        assertThat(call(HttpMethod.POST, "/api/honors/policies", input(configured), principal).getStatusCode())
+                .isEqualTo(HttpStatus.FORBIDDEN);
+        var created = call(HttpMethod.POST, "/api/honors/policies", input(configured), admin);
+        assertThat(created.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        String path = "/api/honors/policies/" + created.getBody().get("id");
+        var update = Map.of("version", 1, "rules", configured);
+        for (String unprivileged : List.of(principal, teacherToken)) {
+            assertThat(call(HttpMethod.PUT, path, update, unprivileged).getStatusCode())
+                    .isEqualTo(HttpStatus.FORBIDDEN);
+        }
+        assertThat(call(HttpMethod.PUT, path, update, externalAdmin).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(call(HttpMethod.PUT, path, update, admin).getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(call(HttpMethod.PUT, path, Map.of("version", 2, "rules", configured), registrar).getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+    }
+
     @Test void duplicateWeightsThresholdsAndUnfinalizedMembershipCannotSlipThrough(){
         var duplicate=rules();duplicate.put("subjects",List.of(Map.of("subjectId",subject1,"weight",1),Map.of("subjectId",subject1,"weight",3)));assertThat(call(HttpMethod.POST,"/api/honors/policies",input(duplicate),registrar).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
         var zero=rules();zero.put("subjects",List.of(Map.of("subjectId",subject1,"weight",0)));assertThat(call(HttpMethod.POST,"/api/honors/policies",input(zero),registrar).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
