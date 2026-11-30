@@ -3,10 +3,7 @@
 
 .sidebar { width: 264px; flex: none; height: 100vh; position: sticky; top: 0; display: flex; flex-direction: column; padding: 16px 12px 12px; background: var(--surface); color: var(--ink); border-right: 1px solid var(--line); }
 .sidebar-brand { display: flex; align-items: center; gap: 12px; padding: 4px 8px 16px; color: var(--ink); text-decoration: none; border-radius: var(--radius-control); }
-.sidebar-logo { display: grid; place-items: center; width: 36px; height: 36px; flex: none; border-radius: 10px; background: var(--ici-blue); color: #fff; font-size: 13px; font-weight: 700; letter-spacing: .02em; }
-.sidebar-brand-copy { line-height: 18px; min-width: 0; }
-.sidebar-brand-copy strong { display: block; font-size: 15px; font-weight: 700; }
-.sidebar-brand-copy small { display: block; font-size: 12px; color: var(--ink-2); }
+.sidebar-logo { display: block; width: 112px; max-width: 100%; height: auto; }
 
 .sidebar-nav { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; padding: 0 0 8px; }
 .nav-group { display: flex; flex-direction: column; gap: 2px; }

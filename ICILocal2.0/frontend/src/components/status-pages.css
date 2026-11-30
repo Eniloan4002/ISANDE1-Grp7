@@ -18,10 +18,7 @@
 .auth-card > .status-page-icon { margin-top: 8px; }
 .auth-card h1 { margin: 4px 0 8px; font-size: 24px; line-height: 32px; color: var(--ink); }
 .auth-brand { display: flex; align-items: center; gap: 12px; margin-bottom: 24px; }
-.auth-brand strong, .auth-brand small { display: block; }
-.auth-brand strong { font-size: 15px; line-height: 20px; color: var(--ink); }
-.auth-brand small { font-size: 12px; line-height: 16px; color: var(--ink-2); }
-.auth-logo { display: grid; place-items: center; width: 40px; height: 40px; flex: none; border-radius: 10px; background: var(--ici-blue); color: #fff; font-size: 13px; font-weight: 700; letter-spacing: .02em; }
+.auth-logo { display: block; width: 132px; max-width: 100%; height: auto; }
 .auth-muted { margin: 0 0 16px; color: var(--ink-2); font-size: 14px; line-height: 1.5; }
 .auth-actions { display: grid; gap: 8px; margin-top: 8px; }
 .auth-footnote { margin: 0; max-width: 420px; text-align: center; font-size: 13px; color: var(--ink-2); }

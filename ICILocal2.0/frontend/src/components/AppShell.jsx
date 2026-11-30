@@ -1,3 +1,4 @@
+import { logoUrl } from '../branding.js';
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, NavLink, Outlet, useLocation } from 'react-router';
@@ -22,8 +23,7 @@ export function TopBarControls({ children }) {
 function SidePanel({ groups, activePath, who, userName, inert, panelRef }) {
   return <aside className="sidebar" id="primary-navigation" aria-label="Main navigation" inert={inert} ref={panelRef}>
     <Link className="sidebar-brand" to="/" aria-label="ICI Local home">
-      <span className="sidebar-logo" aria-hidden="true">ICI</span>
-      <span className="sidebar-brand-copy"><strong>ICI Local</strong><small>Student information</small></span>
+      <img className="sidebar-logo" src={logoUrl} alt="" />
     </Link>
     <nav className="sidebar-nav" aria-label="Pages">
       {groups.map(group => <div className="nav-group" key={group.label} role="group" aria-labelledby={`nav-${group.label.replace(/\W+/g, '-')}`}>

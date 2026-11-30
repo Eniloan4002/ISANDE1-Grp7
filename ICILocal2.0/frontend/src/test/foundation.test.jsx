@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, act } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, act, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import App from '../App.jsx';
 import { AuthProvider } from '../auth/AuthContext.jsx';
@@ -148,7 +148,7 @@ describe('screens outside the side panel (ICI2-105)', () => {
   it('shows the sign-in card with the logo and labelled fields', async () => {
     await show('/sign-in');
     const card = screen.getByRole('main', { name: 'Staff sign in' });
-    expect(card).toHaveTextContent('ICI Local 2.0');
+    expect(within(card).getByRole('img', { name: 'ICI Local 2.0' })).toBeInTheDocument();
     expect(screen.getByLabelText('Username')).toBeInTheDocument();
     expect(screen.getByLabelText('Password', { exact: true })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Submit an enrollment application' })).toHaveAttribute('href', '/apply');
