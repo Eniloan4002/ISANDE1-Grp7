@@ -41,7 +41,7 @@ function useLoad(loader, deps) {
   return { ...state, reload: () => setTick(value => value + 1) };
 }
 
-function ReviewDrawer({ id, canDecide, onClose, onSaved }) {
+function ReviewDrawer({ id, canDecide, user, onClose, onSaved }) {
   const detail = useLoad(() => getGradeCorrection(id), [id]);
   const [action, setAction] = useState('');
   const [remarks, setRemarks] = useState('');
@@ -50,12 +50,16 @@ function ReviewDrawer({ id, canDecide, onClose, onSaved }) {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const data = detail.data;
+  const canReview = canDecide && (!data?.campusId || user?.grants?.some(grant =>
+    grant.role === 'ROLE_REGISTRAR' && String(grant.campusId) === String(data.campusId)));
+  const selfRequested = data?.requestedBy != null && String(data.requestedBy) === String(user?.userId);
 
   async function decide() {
+    if (!canReview || (action === 'approve' && selfRequested)) return;
     setBusy(true);
     setError('');
     try {
-      await decideGradeCorrection(id, { action, remarks, version: data.version });
+      await decideGradeCorrection(id, { decision: action, reason: remarks, version: data.version, gradeVersion: data.gradeVersion });
       setConfirm(false);
       setAction('');
       setRemarks('');
@@ -167,7 +171,7 @@ function ReviewDrawer({ id, canDecide, onClose, onSaved }) {
                 )}
               </div>
 
-              {data.status === 'pending' && canDecide && (
+              {data.status === 'pending' && canReview && (
                 <form
                   className="rd-drawer-stack"
                   onSubmit={event => {
@@ -189,7 +193,7 @@ function ReviewDrawer({ id, canDecide, onClose, onSaved }) {
                       onChange={event => setAction(event.target.value)}
                     >
                       <option value="">Choose a decision</option>
-                      <option value="approve">Approve: change the grade to {show(data.requestedGrade)}</option>
+                      <option value="approve" disabled={selfRequested}>Approve: change the grade to {show(data.requestedGrade)}</option>
                       <option value="reject">Reject: keep the grade at {show(data.currentGrade)}</option>
                     </select>
                   </label>
@@ -210,7 +214,7 @@ function ReviewDrawer({ id, canDecide, onClose, onSaved }) {
                 </form>
               )}
 
-              {data.status === 'pending' && !canDecide && (
+              {data.status === 'pending' && !canReview && (
                 <p className="notice">Your role can view this request but not decide it.</p>
               )}
 
@@ -257,7 +261,7 @@ function ReviewDrawer({ id, canDecide, onClose, onSaved }) {
 }
 
 export default function GradeApprovals() {
-  const { roles } = useAuth();
+  const { roles, user } = useAuth();
   const canDecide = roles.includes('registrar');
   const [params, setParams] = useSearchParams();
   const [search, setSearch] = useState('');
@@ -266,7 +270,7 @@ export default function GradeApprovals() {
   const [page, setPage] = useState(0);
 
   const selected = params.get('requestId');
-  const list = useLoad(() => listGradeCorrections({ status, page }), [status, page]);
+  const list = useLoad(() => listGradeCorrections({ status: status === 'approved' ? 'applied' : status, page }), [status, page]);
   const items = useMemo(() => list.data?.items ?? [], [list.data]);
 
   // Group requests per subject with pending / unsubmitted-grade counts
@@ -498,6 +502,7 @@ export default function GradeApprovals() {
           key={selected}
           id={selected}
           canDecide={canDecide}
+          user={user}
           onClose={closeDrawer}
           onSaved={list.reload}
         />

@@ -128,7 +128,9 @@ describe('System Settings screen (ICI2-72)', () => {
         };
       }
       if (config.url.startsWith('/admin/audit-log')) {
-        const table = new URLSearchParams(config.url.split('?')[1]).get('recordType');
+        const filters = new URLSearchParams(config.url.split('?')[1]);
+        expect(filters.get('termId')).toBe('10');
+        const table = filters.get('recordType');
         return {
           status: 200,
           statusText: 'OK',

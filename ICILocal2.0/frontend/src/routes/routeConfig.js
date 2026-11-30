@@ -134,7 +134,7 @@ const iconByPath={
 };
 const prototypePages=[...routeMap.values()];
 
-export const pages=[...prototypePages,{path:'/setup',label:'Academic setup',allowedRoles:['admin','registrar']},{path:'/design-system',label:'Interface components',allowedRoles:knownRoles},{path:'/account/security',label:'Account Security',allowedRoles:knownRoles}];
+export const pages=[...prototypePages,{path:'/setup',label:'Academic setup',allowedRoles:['admin']},{path:'/design-system',label:'Interface components',allowedRoles:knownRoles},{path:'/account/security',label:'Account Security',allowedRoles:knownRoles}];
 
 const sharedPaths=['/setup','/design-system','/account/security'];
 

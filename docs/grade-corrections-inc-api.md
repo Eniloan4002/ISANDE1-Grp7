@@ -12,7 +12,7 @@ Each mutation takes the offering lock before its grade row, then the case or cor
 
 - `GET /api/academic/grade-corrections?status=pending&page=0&size=25`: authorized paginated queue. Status accepts pending/applied/rejected/all, size 1–100.
 - `POST /api/academic/grade-corrections`: assigned teacher multipart request, HTTP 201. Part `request` has Content-Type application/json and `{gradeId, gradeVersion, proposedValue, justification}`; part `evidence` contains the file. A submitted/finalized grade must be locked. There is at most one pending request per grade.
-- `GET /api/academic/grade-corrections/{id}`: request snapshot, version, original value/mark, proposed numeric value, recorded requester/reviewer/reason, current scoped grade and protected evidence URL.
+- `GET /api/academic/grade-corrections/{id}`: request snapshot, version, original value/mark, proposed numeric value, recorded requester/reviewer/reason, current scoped grade and protected evidence URL. The `evidence` object provides `filename`, `mediaType` and `byteLength` when an attachment exists (otherwise null); it never includes file bytes.
 - `GET /api/academic/grade-corrections/{id}/evidence`: scoped attachment download with `nosniff` and `no-store`. No arbitrary path/key is accepted.
 - `POST /api/academic/grade-corrections/{id}/review`: Registrar `{version, gradeVersion, decision: "approve"|"reject", reason}`.
 
@@ -31,7 +31,7 @@ V14 backfills open cases for existing submitted/finalized INC grades, and a grad
 
 Endpoints:
 
-- `GET /api/academic/incomplete-cases?page=0&size=100&search=...&status=...`: scoped page plus total and authorized display-filter options.
+- `GET /api/academic/incomplete-cases?page=0&size=100&search=...&status=...&academicYearId=&gradingPeriodId=&sectionId=&subjectId=&teacherId=`: scoped page plus total and authorized display-filter options. All filters are optional, combine with AND, and are bound SQL parameters applied on top of the campus/teacher scope, so an id from another campus simply matches nothing. `total` and paging reflect the filters; the returned `filters` option lists remain the unfiltered authorized set. Non-numeric ids return 400; `size` is still capped at 100.
 - `GET /api/academic/incomplete-cases/{id}`: full case and follow-up history.
 - `POST /api/academic/incomplete-cases/{id}/follow-ups`: `{version,note,method}`. Method: Email, Phone, In person, System note. This logs a contact; it sends no message.
 - `POST /api/academic/incomplete-cases/{id}/proposals`: assigned teacher `{version,gradeVersion,grade,note}`. Saves a proposal without changing marks, including when a locked period requires subsequent formal correction/evidence.
