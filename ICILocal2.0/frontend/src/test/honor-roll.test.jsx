@@ -105,8 +105,13 @@ describe('Honor roll screen', () => {
     fireEvent.click(within(row).getByRole('button', { name: 'Edit' }));
     expect(await screen.findByText(/These rules compute 91.00, category “With Honors”/)).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('Minimum subject grade'), { target: { value: '80' } });
+    fireEvent.change(screen.getByLabelText('INC', { exact: true }), { target: { value: 'EXCLUDE_FROM_AVERAGE' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
-    await waitFor(() => expect(honors.updatePolicy).toHaveBeenCalledWith(5, 1, { ...rules, minimumSubjectGrade: 80 }));
+    await waitFor(() => expect(honors.updatePolicy).toHaveBeenCalledWith(5, 1, {
+      ...rules,
+      minimumSubjectGrade: 80,
+      eligibility: { allowBelowMinimum: false, inc: 'EXCLUDE_FROM_AVERAGE', ng: 'DISQUALIFY', drp: 'DISQUALIFY', missing: 'DISQUALIFY' },
+    }));
     expect(await screen.findByText('Draft saved.')).toBeInTheDocument();
   });
 

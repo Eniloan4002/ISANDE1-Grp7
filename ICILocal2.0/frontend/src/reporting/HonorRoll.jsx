@@ -19,11 +19,17 @@ function formatTime(value) {
   return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 }
 
+const markFields = [['inc', 'INC'], ['ng', 'NG'], ['drp', 'DRP'], ['missing', 'Missing grade']];
+const defaultEligibility = {
+  allowBelowMinimum: false, inc: 'DISQUALIFY', ng: 'DISQUALIFY', drp: 'DISQUALIFY', missing: 'DISQUALIFY',
+};
+
 const blankRules = () => ({
   subjects: [{ subjectId: '', weight: '1' }],
   decimalPlaces: '2',
   rounding: 'HALF_UP',
   minimumSubjectGrade: '',
+  eligibility: { ...defaultEligibility },
   categories: [{ name: '', minimumAverage: '' }],
   examples: [{ name: '', values: [''], expectedAverage: '', expectedCategory: '' }],
 });
@@ -37,6 +43,7 @@ function rulesToForm(rules) {
     decimalPlaces: text(rules.decimalPlaces),
     rounding: rules.rounding,
     minimumSubjectGrade: text(rules.minimumSubjectGrade),
+    eligibility: { ...defaultEligibility, ...rules.eligibility },
     categories: rules.categories.map(item => ({ name: item.name, minimumAverage: text(item.minimumAverage) })),
     examples: rules.examples.map(item => ({ name: item.name, values: item.values.map(text), expectedAverage: text(item.expectedAverage), expectedCategory: item.expectedCategory ?? '' })),
   };
@@ -48,6 +55,7 @@ function formToRules(form) {
     decimalPlaces: Number(form.decimalPlaces),
     rounding: form.rounding,
     minimumSubjectGrade: Number(form.minimumSubjectGrade),
+    eligibility: form.eligibility,
     categories: form.categories.map(item => ({ name: item.name.trim(), minimumAverage: Number(item.minimumAverage) })),
     tiePolicy,
     examples: form.examples.map(item => ({
@@ -142,7 +150,9 @@ function RollView({ scope, complete, onOpenPolicies }) {
               <td data-label="Rank"><b>{item.rank}</b></td>
               <td data-label="Student"><strong>{item.name}</strong><small>{item.studentNumber}</small></td>
               <td data-label="Average">{item.average}</td>
-              <td data-label="Category"><StatusChip tone="success">{item.category}</StatusChip></td>
+              <td data-label="Category"><StatusChip tone="success">{item.category}</StatusChip>
+                {item.adjustments?.map(code => <small key={code}>{describeReason(code)}</small>)}
+              </td>
             </tr>)}</tbody>
           </table></div>}
       </section>
@@ -155,7 +165,7 @@ function RollView({ scope, complete, onOpenPolicies }) {
             <tbody>{ineligible.map(item => <tr key={item.enrollmentId}>
               <td data-label="Student"><strong>{item.name}</strong><small>{item.studentNumber}</small></td>
               <td data-label="Average">{item.average ?? '—'}</td>
-              <td data-label="Why"><ul className="rs-reasons">{(item.reasons ?? []).map(reason => <li key={reason}>{describeReason(reason)}</li>)}</ul></td>
+              <td data-label="Why"><ul className="rs-reasons">{[...(item.reasons ?? []), ...(item.adjustments ?? [])].map(reason => <li key={reason}>{describeReason(reason)}</li>)}</ul></td>
             </tr>)}</tbody>
           </table></div>}
       </section>
@@ -194,7 +204,7 @@ function PolicyEditor({ policy, scope, subjects, canConfigure, canApprove, onSav
   const weights = form.subjects.map(item => item.weight);
   const computed = form.examples.map(example => {
     const average = weightedAverage(example.values, weights, form.decimalPlaces, form.rounding);
-    return { average, category: average === null ? null : categoryFor(average, example.values, form.minimumSubjectGrade, form.categories) };
+    return { average, category: average === null ? null : categoryFor(average, example.values, form.eligibility.allowBelowMinimum ? 0 : form.minimumSubjectGrade, form.categories) };
   });
 
   async function save() {
@@ -255,6 +265,20 @@ function PolicyEditor({ policy, scope, subjects, canConfigure, canApprove, onSav
         <label>Decimal places<select value={form.decimalPlaces} onChange={event => update('decimalPlaces', event.target.value)}>{[0, 1, 2, 3, 4].map(value => <option key={value} value={value}>{value}</option>)}</select></label>
         <label>Rounding<select value={form.rounding} onChange={event => update('rounding', event.target.value)}>{roundingModes.map(([value, name]) => <option key={value} value={value}>{name}</option>)}</select></label>
         <label>Minimum subject grade<input type="number" min="0" max="100" step="any" value={form.minimumSubjectGrade} onChange={event => update('minimumSubjectGrade', event.target.value)} /></label>
+      </div>
+      <div>
+        <h3 className="ac-subheading">Eligibility exceptions</h3>
+        <p className="ac-muted">An excluded subject’s weight is removed from the average. At least one numeric grade is required.</p>
+        <label><input type="checkbox" checked={form.eligibility.allowBelowMinimum}
+          onChange={event => update('eligibility', { ...form.eligibility, allowBelowMinimum: event.target.checked })} />
+          Allow a grade below the subject minimum to count toward honors
+        </label>
+        <div className="rs-grid">{markFields.map(([key, label]) => <label key={key}>{label}
+          <select value={form.eligibility[key]} onChange={event => update('eligibility', { ...form.eligibility, [key]: event.target.value })}>
+            <option value="DISQUALIFY">Disqualify student</option>
+            <option value="EXCLUDE_FROM_AVERAGE">Exclude subject from average</option>
+          </select>
+        </label>)}</div>
       </div>
       <p className="ac-muted">Ties: students with the same rounded average share a rank, and the next rank is skipped (1, 1, 3).</p>
       <div>

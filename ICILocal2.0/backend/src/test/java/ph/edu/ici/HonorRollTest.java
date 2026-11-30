@@ -93,6 +93,44 @@ class HonorRollTest {
                 .hasValueSatisfying(item -> assertThat((List<String>) item.get("reasons")).contains("non_numeric_mark_DRP"));
     }
 
+    @Test void approvedExceptionsControlWeightsAndExplainAdjustments() {
+        long incomplete = student("Incomplete");
+        long missing = student("Missing");
+        long belowMinimum = student("BelowMinimum");
+        long noGrade = student("NoGrade");
+        long noNumeric = student("NoNumeric");
+        marks(incomplete, "INC", 96, "finalized");
+        marks(missing, 94, 99, "finalized");
+        db.update("DELETE FROM grades WHERE enrollment_id=? AND class_id=?", missing, class2);
+        marks(belowMinimum, 74, 100, "finalized");
+        marks(noGrade, "NG", 99, "finalized");
+
+        long policyId = create();
+        var configured = rules();
+        configured.put("eligibility", Map.of(
+                "allowBelowMinimum", true, "inc", "EXCLUDE_FROM_AVERAGE", "missing", "EXCLUDE_FROM_AVERAGE"));
+        var update = call(HttpMethod.PUT, "/api/honors/policies/" + policyId,
+                Map.of("version", 1, "rules", configured), registrar);
+        assertThat(update.getStatusCode()).isEqualTo(HttpStatus.OK);
+        approve(policyId, 2);
+
+        var response = call(HttpMethod.GET, roll(), null, principal);
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        var items = (List<Map>) response.getBody().get("items");
+        assertThat(honorItem(items, incomplete)).containsEntry("average", 96.0).containsEntry("eligible", true);
+        assertThat(honorItem(items, missing)).containsEntry("average", 94.0).containsEntry("eligible", true);
+        assertThat(honorItem(items, belowMinimum)).containsEntry("average", 93.5).containsEntry("eligible", true);
+        assertThat(honorItem(items, belowMinimum).get("adjustments")).isEqualTo(List.of("included_below_subject_minimum"));
+        assertThat(honorItem(items, noGrade)).containsEntry("eligible", false);
+        assertThat(honorItem(items, noNumeric)).containsEntry("eligible", false).containsEntry("average", null);
+        assertThat(honorItem(items, noNumeric).get("reasons")).isEqualTo(List.of("no_numeric_grades"));
+    }
+
+    private Map honorItem(List<Map> items, long enrollmentId) {
+        return items.stream().filter(item -> ((Number) item.get("enrollmentId")).longValue() == enrollmentId)
+                .findFirst().orElseThrow();
+    }
+
     @Test void policiesCanBeListedAndFilteredWithinTheCallersCampuses(){
         long draft=create();long approved=create();approve(approved,1);   // creating the second draft does not touch the first; approving it leaves one draft and one approved
         String scope="/api/honors/policies?campusId="+campus+"&programId="+program+"&gradeLevel=11&gradingPeriodId="+period;

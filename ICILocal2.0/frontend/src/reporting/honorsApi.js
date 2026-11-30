@@ -36,6 +36,9 @@ const reasonText = {
   pending_grade_correction: 'A grade correction is still pending',
   unfinalized_or_missing_grade: 'A grade is not finalized yet',
   missing_grade: 'A grade is missing',
+  excluded_missing_grade: 'A missing grade was excluded from the average',
+  included_below_subject_minimum: 'A grade below the subject minimum counted toward the average',
+  no_numeric_grades: 'There are no numeric grades to average',
   below_subject_minimum: 'A subject grade is below the minimum',
   below_honor_threshold: 'Average is below every honor category',
 };
@@ -43,6 +46,7 @@ const reasonText = {
 /** Plain-language text for an ineligibility code from the honor-roll computation. */
 export function describeReason(code) {
   if (reasonText[code]) return reasonText[code];
+  if (code.startsWith('excluded_mark_')) return `A ${code.slice('excluded_mark_'.length)} mark was excluded from the average`;
   const mark = /^non_numeric_mark_(.+)$/.exec(code);
   if (mark) return `Marked ${mark[1]} instead of a numeric grade`;
   return String(code).replaceAll('_', ' ');

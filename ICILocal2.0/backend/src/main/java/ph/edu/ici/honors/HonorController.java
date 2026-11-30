@@ -16,12 +16,36 @@ public class HonorController {
     public record SubjectWeight(@Positive long subjectId,@NotNull @DecimalMin(value="0",inclusive=false) @DecimalMax("1000") @Digits(integer=4,fraction=4) BigDecimal weight){}
     public record Category(@NotBlank @Size(max=100) String name,@NotNull @DecimalMin("0") @DecimalMax("100") BigDecimal minimumAverage){}
     public record Example(@NotBlank @Size(max=200) String name,@NotEmpty @Size(max=100) List<@NotNull @DecimalMin("0") @DecimalMax("100") BigDecimal> values,@NotNull @DecimalMin("0") @DecimalMax("100") BigDecimal expectedAverage,@Size(max=100) String expectedCategory){}
+    public enum MarkAction { DISQUALIFY, EXCLUDE_FROM_AVERAGE }
+
+    public record Eligibility(boolean allowBelowMinimum, MarkAction inc, MarkAction ng, MarkAction drp, MarkAction missing) {
+        public Eligibility {
+            inc = Objects.requireNonNullElse(inc, MarkAction.DISQUALIFY);
+            ng = Objects.requireNonNullElse(ng, MarkAction.DISQUALIFY);
+            drp = Objects.requireNonNullElse(drp, MarkAction.DISQUALIFY);
+            missing = Objects.requireNonNullElse(missing, MarkAction.DISQUALIFY);
+        }
+
+        public MarkAction forMark(String mark) {
+            return switch (mark) {
+                case "INC" -> inc;
+                case "NG" -> ng;
+                case "DRP" -> drp;
+                default -> MarkAction.DISQUALIFY;
+            };
+        }
+    }
+
     public record Rules(@NotEmpty @Size(max=100) List<@NotNull @Valid SubjectWeight> subjects,
             @Min(0) @Max(4) int decimalPlaces,@NotBlank @Pattern(regexp="HALF_UP|HALF_EVEN|DOWN") String rounding,
             @NotNull @DecimalMin("0") @DecimalMax("100") BigDecimal minimumSubjectGrade,
             @NotEmpty @Size(max=20) List<@NotNull @Valid Category> categories,
             @NotBlank @Pattern(regexp="competition_include_all") String tiePolicy,
-            @NotEmpty @Size(max=50) List<@NotNull @Valid Example> examples){}
+            @NotEmpty @Size(max=50) List<@NotNull @Valid Example> examples, Eligibility eligibility) {
+        public Rules {
+            if (eligibility == null) eligibility = new Eligibility(false, null, null, null, null);
+        }
+    }
     public record PolicyInput(@Positive long campusId,@Positive long programId,@NotBlank @Size(max=30) String gradeLevel,@Positive long gradingPeriodId,@NotNull @Valid Rules rules){}
     public record DraftUpdate(@Positive int version,@NotNull @Valid Rules rules){}
     public record Approval(@Positive int version,@NotBlank @Size(max=2000) String reference){}
