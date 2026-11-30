@@ -1,5 +1,7 @@
 # ICI2-13–19 demo setup and manual pass
 
+> Sprint 1 material (Iligan, shared Supabase). The final demo is the [16-minute script](demo-script-16min.md), run on local Docker with `scripts/demo-up.sh`.
+
 Use the integrated version from GitHub main. For the shared Supabase database, follow [shared startup](run-with-supabase.md) and reuse the existing SPRINT DEMO 65633D term; the temporary setup below is a separate disposable option. Use test data and keep both app terminals running.
 
 ## Start without Docker

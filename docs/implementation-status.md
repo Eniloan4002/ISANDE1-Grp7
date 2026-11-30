@@ -1,3 +1,7 @@
+# Implementation status
+
+**Current (2026-11-30):** the repository carries Flyway migrations V1–V24 and covers all four modules; see the status table in the [README](../README.md#implementation-status) for what is done versus awaiting review. Everything below is dated history.
+
 # Integration update: 2026-11-09
 
 Current November 10 reconciliation: published V1–V7 plus local V8–V11; live permission checks, one versioned account API, and persisted enrollment/attendance. See [migration reconciliation](migration-reconciliation.md) and [demo/manual pass](demo-13-19-checklist.md). Earlier delivery notes below retain their historical version references.

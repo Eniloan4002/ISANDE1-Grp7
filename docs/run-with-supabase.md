@@ -1,5 +1,7 @@
 # Shared persistent Supabase startup
 
+> **Before the final demo:** this guide was written when the migration history was V1–V11. The repository now has V1–V24 (legacy imports, reporting, honor roll, official documents). Starting a current backend against the shared database applies the newer migrations. Back it up and agree on the timing first. The final demo is rehearsed on local Docker (`scripts/demo-up.sh`, see the [16-minute script](demo-script-16min.md)); its numbers and accounts come from that seed, not from the Supabase demo data below.
+
 Use this guide after pulling the integrated version from GitHub main. Everyone connects to the same ICI PostgreSQL database: accounts, applicants, documents, attendance and section assignments are shared and survive local app restarts. Each teammate still runs their own Spring Boot backend and React frontend.
 
 ## One-time prerequisites

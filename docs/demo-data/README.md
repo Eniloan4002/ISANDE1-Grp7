@@ -1,6 +1,6 @@
 # Demo legacy-import files (Bugo–CDO)
 
-Fictional data for Part 1 of the final demo script (Data Migration). All names, numbers and grades are invented.
+Fictional data for Part 1 of the final demo scripts ([16-minute](../demo-script-16min.md), [30-minute](../final-defense-demo-script.md)): Data Migration. All names, numbers and grades are invented. `scripts/demo-up.py --fresh` prepares everything these files need.
 
 | File | Import | Rows | Expected result |
 | --- | --- | --- | --- |
@@ -11,7 +11,7 @@ Row 42 of the student file is the demo's legacy record: **Carlos Dizon Bautista*
 
 ## Setup required before uploading the grade file
 
-The grade import never creates setup data. Create these in **Academic setup** first:
+`scripts/seed-final-demo.py` (run by `scripts/demo-up.py`) already creates all of the following. The grade import itself never creates setup data; on a database not seeded that way, create these in **Academic setup** first:
 
 - Academic year `2025-2026` with a 1st-semester term and grading periods coded `Q1` and `Q2`.
 - Subjects coded `ORALCOM`, `GENMATH`, `ELS`, `PEH1`, `COOKFUND`, `CSS1`, `BUSMATH`, `CREATIVEW`.
@@ -20,4 +20,4 @@ Import the student file and commit it first; grade rows only match students that
 
 ## Data volume
 
-Per the grading rubric (70+ rows per table), these files add 81 students, 162 import rows and 800 legacy grade values. They do not fill applications, enrollments, sections, requirements, attendance, current grades or guidance tables; those need separate seeding.
+Per the grading rubric (70+ rows per table), these files add 81 students, 162 import rows and 800 legacy grade values. They do not fill applications, enrollments, sections, requirements, attendance, current grades or guidance tables; `scripts/seed-final-demo.py` seeds those (78 applicants, 70 enrolled and placed, sections, Q1 grades, policies), which together with these files meets the 70+ rows target.

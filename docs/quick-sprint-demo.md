@@ -1,5 +1,7 @@
 # Quick enrollment sprint review
 
+> Sprint 1 material (Iligan, shared Supabase). The final demo is the [16-minute script](demo-script-16min.md), run on local Docker with `scripts/demo-up.sh`.
+
 The demo seeder creates a separate `SPRINT DEMO <tag>` term in Iligan, STEM, Grade 11, plus two labelled sections. Records and dates are fictional. Existing records/accounts are preserved. Use `registrar_demo` and its chosen demo password.
 
 | Applicant | Prepared state | Show the professor |

@@ -1,14 +1,16 @@
 # ICI Local 2.0
 
-Shared Supabase version: [teammate startup guide](docs/run-with-supabase.md). Accounts and demo records persist in the shared database; passwords/private configuration stay outside Git. The enrollment integration includes ICI2-13–19.
+**Final demo:** run `python3 scripts/demo-up.py --fresh` (Windows: `py scripts\demo-up.py --fresh`) for a one-command local demo (Docker Postgres, backend, seeded Bugo–CDO data, frontend), then follow the [16-minute demo script](docs/demo-script-16min.md). See [Run the demo](#run-the-demo).
+
+Shared Supabase version: [teammate startup guide](docs/run-with-supabase.md). Accounts and demo records persist in the shared database; passwords/private configuration stay outside Git.
 
 **Student records, enrollment management, and academic monitoring for Iligan Computer Institute.**
 
 ICI Local 2.0 is a school Management Information System (MIS) being developed to bring applicant intake, credential verification, student records, and academic monitoring into one application. It covers **Iligan Main, Kapatagan, and Bugo, Cagayan de Oro**, with a focus on Senior High School and technical-vocational programs.
 
-**Status:** Active development. The repository contains implemented backend services, an authenticated React application, and screens reserved for future workflows. It also preserves the high-fidelity prototype used to demonstrate the intended system.
+**Status:** Active development. The repository contains a Spring Boot backend (Flyway migrations V1–V24) and an authenticated React application covering all four modules, with a few screens still awaiting review or reserved for future work. It also preserves the high-fidelity prototype that the live system is demonstrated against.
 
-[Getting started](#getting-started) / [Implementation status](#implementation-status) / [Architecture](#architecture) / [Testing](#testing) / [Documentation](#documentation)
+[Run the demo](#run-the-demo) / [Getting started](#getting-started) / [Implementation status](#implementation-status) / [Architecture](#architecture) / [Testing](#testing) / [Documentation](#documentation)
 
 ## Project overview
 
@@ -27,24 +29,24 @@ The project uses **Scrumban**, with a planned team WIP limit of four and one act
 
 ## Implementation status
 
-This table describes the current checked-out implementation. Refer to [implementation status](docs/implementation-status.md) and the corresponding commits/PRs when assessing a deployed or remote version.
+This table describes the current checked-out implementation (updated 2026-11-30). Delivery state per ticket is on the Jira board: **Done** means merged and accepted; **For Review** means built and awaiting review. Refer to [implementation status](docs/implementation-status.md) and the commits/PRs for the history.
 
 | Area | Available implementation |
 | --- | --- |
-| **Database foundation: ICI2-5** | PostgreSQL schema, Flyway migrations, reference catalogs, relational constraints, audit metadata, and immutable change history |
-| **Authentication: ICI2-6** | BCrypt password hashing, signed JWTs with role/campus claims, staff sign-in, session restoration, inactive-account checks, and durable logout revocation |
-| **Staff account provisioning: ICI2-9 (partial)** | Admin-only creation, scoped directory, activation, role/campus editing, password changes and administrator-mediated recovery |
-| **React foundation: ICI2-8** | Shared shell, role-aware navigation, protected routes, responsive sidebar, breadcrumbs, interface components, dialogs, and notifications |
-| **Student master API: ICI2-12** | Student and guardian profiles, program/voucher classification, scoped search, validation, optimistic updates, and soft archiving |
-| **Requirement tracking API: ICI2-15** | Application checklists, document status updates, completeness calculation, verification notes, version checks, and scoped audit history |
-| **Integrated staff intake: ICI2-14** | Pauline’s queue/intake UI connected to persistent applications, real catalogs, guardians and explicit registrar review; duplicate adjudication and verified existing-student linking included |
-| **Enrollment verification & sections: ICI2-16-19** | Credential checklist/history screens, attendance verification and gated confirmation, section configuration, and capacity-aware allocation |
-| **Academic setup** | Working APIs and React forms for subjects, academic years, terms, and grading periods |
+| **Foundation: ICI2-5, 6, 7, 9** | PostgreSQL schema and Flyway migrations V1–V24, audit metadata and immutable history, BCrypt and signed JWTs with role/campus claims, method-level permission checks with campus scoping, staff account administration, durable logout revocation |
+| **React application: ICI2-8, 96–105** | Shared shell and design tokens, role-aware navigation, protected routes, and the November screen revamp |
+| **Enrollment Management: ICI2-12–19, 68, 76–82, 97–100** | Online application portal, staff queue and intake, duplicate detection with link/distinct/reject decisions, requirements checklist drawer with history, first-week attendance gate, confirmation, section configuration and allocation, enrollment records, student master API |
+| **Academic Records: ICI2-23–30, 41–43, 83–88** | Academic setup, teacher and adviser assignments, advisory roster and class records, grade draft/submit grid with INC, grade corrections, incomplete-grade cases and resolution, withdrawal clearance, daily attendance, consolidated academic history |
+| **Reporting & Monitoring: ICI2-31–33, 36, 57–62** | Enrollment report builder with CSV/PDF export, guidance at-risk monitoring, confidential counseling cases, student profiles, cashiering reference roster, honor roll and official document issuance (Form 137 with Special Order numbers) |
+| **Data Migration & Cutover: ICI2-37–40, 64, 73, 89** | Legacy student CSV and historical grade-matrix import with dry run, review, commit, void and discard; spreadsheet cleaning/import utilities; cutover reconciliation with batch sign-off |
+| **Administration** | Audit log screen and a system settings screen |
+| **Final demo tooling** | `scripts/demo-up.py`, `scripts/seed-final-demo.py`, and fictional legacy files in `docs/demo-data/` |
 | **Prototype preservation** | Runnable high-fidelity reference and a separate 50-file snapshot with SHA-256 checksums |
 
-**Work still required** includes full module/campus RBAC (ICI2-7), academic business services, reporting, and legacy migration tooling. Honor eligibility is deferred until ICI supplies approved rules.
+**Awaiting review (Jira, 2026-11-30):** grading-period finalization and locking (ICI2-25, 51, 102), grade approvals UI (50), incomplete-grade resolution service (28), academic history (29, 103), report query engine (31), honor roll (34, 60), official documents screen (61), system settings (72), adviser monitoring (67), online application (68), cutover reconciliation backend (40), and several smaller backend hardening tasks (90–95).
+**Not started:** the Form 137/TOR document formatter (ICI2-35) and honor eligibility rules (ICI2-45), which also await institution-approved policy.
 
-A reserved React route or a working prototype interaction does not mean that its production workflow is complete. In particular, duplicate-detection changes made under `prototype/` are browser-demo behavior; the planned Spring Boot service is a separate implementation.
+A reserved React route or a working prototype interaction does not mean that its production workflow is complete. In particular, behavior under `prototype/` is browser-demo behavior; the Spring Boot services are a separate implementation.
 
 ## Architecture
 
@@ -83,7 +85,7 @@ The implementation plan defines seven staff roles. The responsibilities below de
 
 The requested Department Head preview uses the **Principal role**. It does not introduce an additional role. The prospective-student prototype entry is an application flow rather than one of these staff authentication roles.
 
-Baseline API guards and campus checks are implemented for the available services. Full business permission mapping remains part of ICI2-7.
+Permission checks and campus scoping are enforced on the server for each service, and the React app mirrors them for navigation. Role permissions are documented in [RBAC permissions](docs/rbac-permissions.md).
 
 ## Repository structure
 
@@ -95,19 +97,35 @@ ISANDE1-Grp7/
 │   │   └── tests/                # Browser, archive, and schema checks
 │   └── backend/                  # Spring Boot application and Maven wrapper
 │       └── src/
-│           ├── main/java/        # Auth, setup, student, requirement services
+│           ├── main/java/        # Auth, enrollment, academic, reporting, imports, documents, honors
 │           ├── main/resources/
 │           │   └── db/migration/ # Versioned Flyway migrations
 │           └── test/java/        # PostgreSQL-backed integration tests
+├── scripts/                      # demo-up.py (and .sh), seed-final-demo.py, account provisioning
 ├── prototype/                    # Working HTML/CSS/JS demonstration
 ├── archive/
 │   └── high-fidelity-2026-11-02/  # Frozen original prototype and checksums
-├── docs/                         # API contracts, schema, plans, verification
+├── docs/                         # API contracts, schema, plans, verification, demo scripts
+│   └── demo-data/                # Fictional legacy CSVs for the import demo
 ├── compose.yaml                  # Persistent local PostgreSQL service
 └── .env.example                  # Configuration template; no real credentials
 ```
 
 The React application retains the shell and route foundation contributed through PR #5, with the backend, authentication, and academic setup integrated into the same workspace.
+
+## Run the demo
+
+The final demo follows one learner, Carlo Bautista, from a legacy import through enrollment, grades and a guidance case, on the Bugo–CDO campus. Everything is local and fictional. You need Docker Desktop, JDK 21+, Node 22.12+ and Python 3, plus a `.env` (see [Clone and configure](#1-clone-and-configure)).
+
+Run these in a terminal (double-clicking a script only opens it in an editor). On **Windows** use PowerShell with `py scripts\demo-up.py`; on macOS/Linux use `python3 scripts/demo-up.py` (or `bash scripts/demo-up.sh`):
+
+```sh
+python3 scripts/demo-up.py --fresh     # wipe and rebuild: Postgres, backend, seeded data, frontend, snapshot
+python3 scripts/demo-up.py --restore   # before each rehearsal: return to the clean pre-demo state
+python3 scripts/demo-up.py             # make sure everything is running
+```
+
+Then open [localhost:5173/sign-in](http://localhost:5173/sign-in) and follow the [16-minute demo script](docs/demo-script-16min.md), which also has first-time setup and troubleshooting. The longer [30-minute script](docs/final-defense-demo-script.md), the [legacy data files](docs/demo-data/README.md) and the [prototype scenario](prototype/DEMO_SCENARIO.md) it is compared against are alongside it. The demo accounts (`bugo_registrar`, `bugo_teacher`, `bugo_adviser`, `bugo_guidance`) share the password you choose on the first run; it is never committed.
 
 ## Getting started
 
@@ -118,7 +136,7 @@ For a step-by-step team walkthrough, including Windows PowerShell, see [Run the 
 - **Java 21 or later**.
 - **Node.js 22.12 or later**; Node 24 is recommended. Use the supplied lockfile with `npm ci`.
 - **Docker with Compose v2** for the persistent local database, or use the disposable alternative below.
-- Git. Python 3 is optional for serving the static prototype.
+- Git. Python 3 is only needed for the helper scripts: the demo setup (`scripts/demo-up.py`, `seed-final-demo.py`), account provisioning, the Supabase launcher (`run-supabase.py`), and serving the static prototype. Starting the app with Docker Compose, Maven and npm does not need it.
 
 The backend includes the **Maven wrapper**, so a separate Maven installation is unnecessary. Initial dependency downloads require network access. Shell examples below use Bash/Zsh; on Windows use `mvnw.cmd` and the corresponding PowerShell environment-variable syntax.
 
@@ -227,6 +245,13 @@ Business endpoints require `Authorization: Bearer <accessToken>`. Detailed reque
 | Students | `GET/POST /api/students`, `GET/PUT/DELETE /api/students/{id}`, `GET /api/students/reference-data` | [Student master API](docs/student-master-api.md) |
 | Requirements | `GET /api/requirement-types`, `GET /api/applications/{id}/requirements`, `PUT /api/applications/{id}/requirements/{code}` | [Requirement tracking](docs/requirement-tracking-api.md) |
 | Requirement history | `GET /api/applications/{id}/requirements/audit` | [Audit contract](docs/requirement-tracking-api.md) |
+| Enrollment and attendance | `/api/intake`, `/api/applications`, `/api/enrollment`, `/api/sections` | [Enrollment workflows](docs/enrollment-workflows.md) |
+| Grades, INC and corrections | `/api/academic/*` | [Grading controls](docs/grading-controls-api.md), [corrections and INC](docs/grade-corrections-inc-api.md) |
+| Withdrawal and history | `/api/academic/withdrawals`, `/api/academic/history` | [History and withdrawal](docs/history-withdrawal-api.md) |
+| Reporting and guidance | `/api/guidance/*`, enrollment reports | [Reporting and guidance](docs/reporting-guidance-api.md) |
+| Honor roll and documents | `/api/honors/*`, `/api/official-documents/*` | [Honor roll](docs/honor-roll-api.md), [Official documents](docs/official-documents-api.md) |
+| Legacy imports | `/api/legacy-student-imports`, `/api/legacy-grade-imports` | [Students](docs/legacy-student-import-api.md), [grade matrix](docs/legacy-grade-matrix-import-api.md), [spreadsheets](docs/spreadsheet-import-api.md), [reconciliation](docs/migration-reconciliation.md) |
+| Cashiering reference | roster export | [Cashier roster](docs/cashier-roster-api.md) |
 
 Student deletion is **soft archiving**. Requirement completeness concerns credentials only; it does not confirm attendance or enrollment. Requirement endpoints use the numeric **application ID**, not the student ID or display application number.
 
@@ -321,6 +346,11 @@ For deployed hosting, route `/api` to Spring Boot on the same origin and serve t
 | [Enrollment workflows](docs/enrollment-workflows.md) | Verification screens, confirmation gates, section configuration and allocation |
 | [PR #5 integration review](docs/pr-5-integration-review.md) | Workspace consolidation, compatibility fixes, and verification |
 | [Verification](docs/verification.md) | Test evidence and environment limits |
+| [16-minute demo script](docs/demo-script-16min.md) | The live demo, setup, and troubleshooting |
+| [30-minute demo script](docs/final-defense-demo-script.md) | Longer version with optional asides |
+| [Demo data](docs/demo-data/README.md) | Fictional legacy CSV files for the import demo |
+| [RBAC permissions](docs/rbac-permissions.md) | Role and permission mapping |
+| [Migration reconciliation](docs/migration-reconciliation.md) | Cutover reconciliation and Flyway history notes |
 
 ## Project team
 
@@ -331,4 +361,4 @@ For deployed hosting, route `/api` to Spring Boot on the same origin and serve t
 
 Developed as the **ISANDE1 Group 7** academic project for Iligan Computer Institute's proposed ICI Local 2.0 system.
 
-Current enrollment integration: see the [November 10 reconciled QA](docs/qa/2026-11-10-reconciled/review-report.md), [migration guide](docs/migration-reconciliation.md), and [ICI2-13–19 demo/manual checklist](docs/demo-13-19-checklist.md). Published migrations V1–V7 are preserved; local additions are V8–V11. See the shared Supabase guide for the published setup.
+Earlier integration history: [November 10 reconciled QA](docs/qa/2026-11-10-reconciled/review-report.md), [migration guide](docs/migration-reconciliation.md), and the Sprint 1 [demo/manual checklist](docs/demo-13-19-checklist.md). The repository now carries Flyway migrations V1–V24; the shared Supabase database was last documented at V1–V11, so check and back it up before starting a newer backend against it (see the [Supabase guide](docs/run-with-supabase.md)).

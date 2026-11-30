@@ -1,6 +1,6 @@
 # Final defense: 30-minute demo script
 
-> Short version (16 minutes, one story, prototype comparison): [demo-script-16min.md](demo-script-16min.md). Its setup no longer needs the manual Academic Setup steps below; `scripts/seed-final-demo.py` now creates them.
+> Short version (16 minutes, one story, prototype comparison): [demo-script-16min.md](demo-script-16min.md). Setup for both is now one command (`scripts/demo-up.py --fresh`); `scripts/seed-final-demo.py` creates the accounts and academic setup itself.
 
 One story, **Carlo Bautista**, a Grade 11 TVL Cookery transferee at Bugo, CDO. He moves from a legacy record through enrollment, grades, an INC and a guidance case. Each step below says who is signed in, what to click, and what the panel should see. Text to type appears under the step.
 
@@ -34,36 +34,23 @@ If you run long, cut in this order: A3 (reconciliation), the D report aside, H's
 
 The demo must **start after seeding and before Part A**. The legacy import has to happen before Carlo applies; otherwise no duplicate flag fires.
 
-The current `ici-demo` database has already been rehearsed: imports done, Carlo applied and merged. Rebuild it once, then keep a snapshot:
-
-1. Fresh database, backend with the bootstrap admin, Bugo accounts (`provision-review-accounts.py --prefix bugo --campus-code BUGO`).
-2. Academic setup (Setup screen):
-   - Academic year `2025-2026` (2025-06-16 to 2026-04-03), term `SEM1` (2025-06-16 to 2025-10-31), periods `Q1` (2025-06-16 to 2025-08-22) and `Q2` (2025-08-25 to 2025-10-31)
-   - Academic year `2026-2027` (2026-06-15 to 2027-04-02), term `SEM1` (2026-06-15 to 2026-10-30) with `Q1`/`Q2`, term `SEM2` (2026-11-03 to 2027-04-02) with `Q3`/`Q4`
-   - Subjects `ORALCOM`, `GENMATH`, `ELS`, `PEH1`, `COOKFUND`, `CSS1`, `BUSMATH`, `CREATIVEW`
-   - Bugo attendance window for 2026-2027 1st Semester: first week **2026-06-15 to 2026-06-19**, orientation 2026-06-11 to 2026-06-12
-3. `python3 scripts/seed-final-demo.py` (prints `DEMO DATA READY`).
-4. Snapshot it:
+One command does the whole setup (Docker Postgres, backend with 60-minute sessions, the `bugo_*` accounts, academic setup, attendance window, 78 applicants, sections, assignments, grades, policies, frontend, and a snapshot):
 
 ```bash
-docker exec ici-demo-database-1 pg_dump -U ici_local -Fc ici_local > ~/ici-demo-before-part-a.dump
+python3 scripts/demo-up.py --fresh
 ```
 
-To reset before each rehearsal and before the defense: stop the backend, then run
+Before every rehearsal and before the defense, return to the clean state with:
 
 ```bash
-docker exec ici-demo-database-1 psql -U ici_local -d postgres -c "DROP DATABASE ici_local WITH (FORCE)" -c "CREATE DATABASE ici_local OWNER ici_local"
+python3 scripts/demo-up.py --restore
 ```
 
-```bash
-docker exec -i ici-demo-database-1 pg_restore -U ici_local -d ici_local < ~/ici-demo-before-part-a.dump
-```
-
-Then start the backend again.
+First-time setup, the required `.env` values and troubleshooting are in the [16-minute script](demo-script-16min.md#setup-directions).
 
 ### 2. Session length
 
-Set `JWT_TTL_MINUTES=60` in `.env` (60 is the maximum; the default 15 expires mid-defense). Restart the backend after changing it. Sign everyone in **no more than 20 minutes before** you start.
+`scripts/demo-up.py` already sets `JWT_TTL_MINUTES=60` (the maximum; the default 15 expires mid-defense). Sign everyone in **no more than 20 minutes before** you start.
 
 ### 3. Browser tabs
 

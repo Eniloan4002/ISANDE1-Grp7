@@ -65,7 +65,7 @@ fi
 
 cat <<MSG
 
-Ready. Open http://127.0.0.1:5173/sign-in
+Ready. Open http://localhost:5173/sign-in
   bugo_registrar, bugo_teacher, bugo_adviser, bugo_guidance (same demo password)
 Start the demo at Part 1 (Legacy Import Review). Logs: .demo-backend.log, .demo-frontend.log
 MSG

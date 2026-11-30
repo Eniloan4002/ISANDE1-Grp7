@@ -43,9 +43,9 @@ Everything below must exist before the panel arrives. Nothing in the demo should
 1. **One command brings everything up** (repo root; needs `.env` with the DB, JWT and bootstrap-admin values, and the shared demo password, which it asks for once or reads from the git-ignored `.env.demo-final`):
 
 ```bash
-scripts/demo-up.sh --fresh     # wipe, then Postgres + backend + all demo data + frontend, and save a snapshot (about a minute)
-scripts/demo-up.sh --restore   # before every rehearsal: put the database back to the saved snapshot
-scripts/demo-up.sh             # just make sure everything is running (seeds only an empty database)
+python3 scripts/demo-up.py --fresh     # wipe, then Postgres + backend + all demo data + frontend, and save a snapshot (about a minute)
+python3 scripts/demo-up.py --restore   # before every rehearsal: put the database back to the saved snapshot
+python3 scripts/demo-up.py             # just make sure everything is running (seeds only an empty database)
 ```
 
    It starts Docker Postgres, starts the backend with `JWT_TTL_MINUTES=60` (the default 15 expires mid-demo), creates the `bugo_*` accounts, the academic setup, the Bugo attendance window, 78 applicants, sections, assignments, Q1 grades and policies, and starts the frontend. A seed manifest left over from an older database is detected and ignored. It ends with `DEMO DATA READY`, and the demo can start at Part 1. Under the hood it runs `scripts/seed-final-demo.py`; logs are in `.demo-backend.log` and `.demo-frontend.log`.
@@ -63,26 +63,54 @@ scripts/demo-up.sh             # just make sure everything is running (seeds onl
 
 4. **Files ready** in an easy folder for the file picker: `docs/demo-data/legacy-students-bugo.csv` (82 rows: 81 valid and one invalid birth date; Carlos Dizon Bautista, STU-2023-1210, born 2009-05-18, no LRN) and `legacy-grades-bugo-2025-2026-sem1.csv` (80 students, 800 grade cells).
 5. **Optional time saver (tab 2):** fill application steps 1–5 beforehand and click **Save progress**; the draft returns after a reload. Show only the last step live.
-6. **Dry run once end to end**, then run `scripts/demo-up.sh --restore` so the live run starts clean.
+6. **Dry run once end to end**, then run `scripts/demo-up.py --restore` so the live run starts clean.
 
 ### Setup directions
 
 **First time on a machine**
 
-1. Install and start **Docker Desktop**; install JDK 21+, Node 22.12+ and Python 3. (Maven is bundled; the scripts use only Python's standard library.)
-2. From the repo root, create `.env` from the template and fill in the placeholders (generate the JWT key with `openssl rand -base64 32`):
+Run every command in a terminal from the repo root (double-clicking a script only opens it in an editor). On **Windows** use **PowerShell** and `py` in place of `python3`.
+
+1. Install and start **Docker Desktop**; install JDK 21+ (so `java -version` works), Node 22.12+ and Python 3 (on Windows, from python.org with the `py` launcher). Maven is bundled; the scripts use only Python's standard library.
+2. Create `.env` from the template:
 
 ```bash
-cp .env.example .env
+cp .env.example .env            # Windows PowerShell: copy .env.example .env
 ```
 
-   Set `DB_PASSWORD`, `JWT_SECRET`, and a bootstrap administrator (`BOOTSTRAP_ADMIN_USERNAME`, `BOOTSTRAP_ADMIN_EMAIL`, `BOOTSTRAP_ADMIN_PASSWORD`, at least 12 characters). Leave `DB_USER` and `DB_URL` at their defaults. `.env` is git-ignored; keep it private.
-3. Install the frontend dependencies once: `cd ICILocal2.0/frontend && npm ci`.
-4. Run `scripts/demo-up.sh --fresh`. It asks once for the demo password (12 or more characters) that every `bugo_*` account will share, or reads `DEMO_PASSWORD` from the git-ignored `.env.demo-final` (a single line: `DEMO_PASSWORD=...`). The first run also compiles the backend, so allow a few extra minutes.
+   Fill in `DB_PASSWORD`, `JWT_SECRET`, and a bootstrap administrator (`BOOTSTRAP_ADMIN_USERNAME`, `BOOTSTRAP_ADMIN_EMAIL`, `BOOTSTRAP_ADMIN_PASSWORD`, at least 12 characters). Leave `DB_USER` and `DB_URL` at their defaults. Generate a signing key for `JWT_SECRET` on any system with:
+
+```bash
+python3 -c "import secrets,base64; print(base64.b64encode(secrets.token_bytes(32)).decode())"   # Windows: py -c "..."
+```
+
+   `.env` is git-ignored; keep it private.
+3. Run the setup (the first run installs the frontend packages and compiles the backend, so allow a few extra minutes):
+
+```bash
+python3 scripts/demo-up.py --fresh      # Windows: py scripts\demo-up.py --fresh
+```
+
+   It asks once for the demo password (12 or more characters) that every `bugo_*` account will share, or reads `DEMO_PASSWORD` from the git-ignored `.env.demo-final` (a single line: `DEMO_PASSWORD=...`).
+
+**Open the application**
+
+When `demo-up` prints `Ready`, the app is already running. Nothing else needs starting.
+
+1. In Chrome or Edge, open **http://localhost:5173/sign-in** (the sign-in page, titled *Staff sign in*). Use the same address in every tab; `localhost` and `127.0.0.1` count as different sites and would not share anything.
+2. **Tab 1, Registrar:** username `bugo_registrar`, password = the demo password, **Sign in**. Then type `http://localhost:5173/migration/legacy-imports` into the address bar (or pick *Legacy Import Review* under *Data migration* in the sidebar). You should see *Legacy Import Review* with *Import Batches (0)*.
+3. **Tab 2, Public:** open a **new blank tab** and go to `http://localhost:5173/apply`. Do not sign in. You should see *Enrollment Submission*, step 1 of 6.
+4. **Tab 3, Teacher:** new blank tab, `http://localhost:5173/sign-in`, sign in as `bugo_teacher`, then go to `http://localhost:5173/academic/grade-entry`.
+5. **Tab 4, Adviser:** new blank tab, sign in as `bugo_adviser`, then go to `http://localhost:5173/academic/student-monitoring`.
+6. **Tab 5, Guidance:** new blank tab, sign in as `bugo_guidance`, then go to `http://localhost:5173/reporting/guidance`.
+7. Open each tab by typing its address into a **new blank tab**. Do not duplicate a tab (that copies its session), and do not sign out. Each tab keeps its own sign-in.
+8. Check you are ready: the signed-in name shows at the top right of each tab (R. Santos, Michael Reyes, Nicole Chua, Angela Cruz), and the sign-in is good for 60 minutes. If a tab shows the sign-in page, sign in again.
+
+The demo password is the one you chose when you first ran the setup. If the sign-in says *Invalid username or password*, see the troubleshooting table below.
 
 **Every rehearsal and on the day**
 
-1. Make sure Docker Desktop is running, then run `scripts/demo-up.sh --restore`. It takes seconds and leaves the system exactly as it was after seeding.
+1. Make sure Docker Desktop is running, then run `python3 scripts/demo-up.py --restore` (Windows: `py scripts\demo-up.py --restore`). It takes seconds and leaves the system exactly as it was after seeding.
 2. Open the five browser tabs from the table above and sign in (60-minute sessions).
 3. Start at Part 1. If a rehearsal goes wrong halfway, run `--restore` again and reopen or reload the tabs.
 
@@ -90,12 +118,13 @@ cp .env.example .env
 
 | Symptom | Fix |
 | --- | --- |
-| `Cannot connect to the Docker daemon` | Start Docker Desktop and rerun |
+| `Cannot connect to the Docker daemon`, or *Is Docker Desktop running?* | Start Docker Desktop, wait until it says it is running, and rerun |
+| `'java' was not found` or the backend log shows a Java version error | Install JDK 21 or later and reopen the terminal |
 | Backend did not start | Read `.demo-backend.log`; the usual cause is a missing or empty value in `.env`, or something else already using port 8081 |
-| Page won't load on 5173 | Read `.demo-frontend.log`; stop anything else using port 5173 and rerun `scripts/demo-up.sh` |
-| Sign-in says invalid username or password | The accounts were made with a different demo password. Rerun `scripts/demo-up.sh --fresh` with the password you want |
+| Page won't load on 5173 | Read `.demo-frontend.log`; stop anything else using port 5173 and rerun `scripts/demo-up.py` |
+| Sign-in says invalid username or password | The accounts were made with a different demo password. Rerun `scripts/demo-up.py --fresh` with the password you want |
 | Step 3 shows no *Duplicate flagged* | The legacy import (Step 1) was skipped, or Carlo's name or birth date differs from the script. `--restore` and start again |
-| Anything else odd | `scripts/demo-up.sh --fresh` rebuilds everything from zero in about a minute (it replaces the saved snapshot) |
+| Anything else odd | `python3 scripts/demo-up.py --fresh` rebuilds everything from zero in about a minute (it replaces the saved snapshot) |
 
 ## Opening
 
