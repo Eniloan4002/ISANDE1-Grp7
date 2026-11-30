@@ -106,7 +106,9 @@ public class GradeResolutionService {
                    c.reviewed_by AS "reviewedBy",c.reviewed_at AS "reviewedAt",c.review_reason AS "reviewReason"
             FROM grade_corrections c JOIN users u ON u.id=c.requested_by WHERE c.id=:id
             """,Map.of("id",id)));
-        result.put("grade",grade);result.put("evidenceUrl","/api/academic/grade-corrections/"+id+"/evidence");return result;
+        result.put("grade",grade);result.put("evidenceUrl","/api/academic/grade-corrections/"+id+"/evidence");
+        var files=db.queryForList("SELECT filename,media_type AS \"mediaType\",octet_length(content) AS \"byteLength\" FROM grade_correction_evidence WHERE correction_id=:id",Map.of("id",id));
+        result.put("evidence",files.isEmpty()?null:files.getFirst());return result;
     }
     @Transactional(readOnly=true,isolation=Isolation.REPEATABLE_READ)
     public Map<String,Object> corrections(String status,int page,int size){

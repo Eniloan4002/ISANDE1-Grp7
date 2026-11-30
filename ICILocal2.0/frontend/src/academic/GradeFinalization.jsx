@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useAuth } from '../auth/AuthContext.jsx';
 import { Button, Dialog, ProgressMeter, StatTile, StatusChip } from '../ui/components.jsx';
 import {
   approveSubjectOffering,
@@ -13,9 +12,10 @@ import {
 } from './gradeFinalizationApi.js';
 import './grade-finalization.css';
 
-const filterKeys = ['academicYear', 'gradingPeriod', 'gradeLevel', 'section'];
+const filterKeys = ['academicYear', 'term', 'gradingPeriod', 'gradeLevel', 'section'];
 const filterLabels = {
   academicYear: 'Academic year',
+  term: 'Term',
   gradingPeriod: 'Grading period',
   gradeLevel: 'Grade level',
   section: 'Section',
@@ -43,15 +43,13 @@ function formatDate(value) {
 }
 
 function stateTone(readinessState) {
+  if (readinessState === 'No active students') return 'info';
   if (readinessState === 'Approved') return 'success';
   if (readinessState === 'Needs approval') return 'attention';
   return 'blocked';
 }
 
 export default function GradeFinalization() {
-  const { user } = useAuth();
-  const actor = user?.fullName || 'Registrar staff';
-
   const [scopes, setScopes] = useState([]);
   const [selectedId, setSelectedId] = useState('');
   const [scope, setScope] = useState(null);
@@ -93,22 +91,24 @@ export default function GradeFinalization() {
 
   // Periodically check whether an active deadline passed.
   useEffect(() => {
-    if (!selectedId || scope?.lockedAt || scope?.finalizedAt) return undefined;
+    if (busy || !selectedId || scope?.status === 'locked' || scope?.lockedAt || scope?.finalizedAt) return undefined;
+    let active = true;
     const timer = window.setInterval(async () => {
       try {
         const updated = await getGradingScope(selectedId);
+        if (!active) return;
         setScope(updated);
         setScopes(current => current.map(item => (item.id === updated.id ? updated : item)));
-        if (updated.lockedAt) {
+        if (updated.status === 'locked') {
           setNotice('The configured deadline passed. Submissions are now locked.');
           setDeadlineInput(localInputValue(updated.deadline));
         }
       } catch (requestError) {
-        setError(requestError.message || 'Grading scope could not be refreshed.');
+        if (active) setError(requestError.message || 'Grading scope could not be refreshed.');
       }
     }, 10000);
-    return () => window.clearInterval(timer);
-  }, [selectedId, scope?.lockedAt, scope?.finalizedAt]);
+    return () => { active = false; window.clearInterval(timer); };
+  }, [busy, selectedId, scope?.status, scope?.lockedAt, scope?.finalizedAt]);
 
   const selectedFilters = scope ? Object.fromEntries(filterKeys.map(key => [key, scope[key]])) : {};
   const filterOptions = useMemo(
@@ -149,7 +149,7 @@ export default function GradeFinalization() {
     setError('');
     setNotice('');
     try {
-      const updated = await updateGradingDeadline(scope.id, toIso(deadlineInput), actor);
+      const updated = await updateGradingDeadline(scope.id, toIso(deadlineInput), scope.version);
       applyUpdatedScope(updated);
       setNotice(
         updated.lockReason === 'deadline'
@@ -169,7 +169,7 @@ export default function GradeFinalization() {
     setError('');
     setNotice('');
     try {
-      const updated = await approveSubjectOffering(scope.id, offering.id, actor);
+      const updated = await approveSubjectOffering(scope.id, offering.id, scope.version);
       applyUpdatedScope(updated);
       setNotice(`${offering.subject} marked as Approved.`);
     } catch (requestError) {
@@ -185,7 +185,7 @@ export default function GradeFinalization() {
     setError('');
     setNotice('');
     try {
-      const updated = await lockGradingSubmissions(scope.id, actor);
+      const updated = await lockGradingSubmissions(scope.id, scope.version);
       applyUpdatedScope(updated);
       setDialogMode(null);
       setNotice('Submissions locked. Subject teachers can no longer edit grades while locked.');
@@ -202,11 +202,11 @@ export default function GradeFinalization() {
     setError('');
     setNotice('');
     try {
-      const updated = await reopenGradingSubmissions(scope.id, reopenReason.trim(), actor);
+      const updated = await reopenGradingSubmissions(scope.id, reopenReason.trim(), scope.version);
       applyUpdatedScope(updated);
       setDialogMode(null);
       setReopenReason('');
-      setNotice('Submissions reopened. Teachers can resume submitting grades.');
+      setNotice('Section lock cleared. Class locks and submitted grades are unchanged.');
     } catch (requestError) {
       setError(requestError.message || 'Submissions could not be reopened.');
     } finally {
@@ -220,7 +220,7 @@ export default function GradeFinalization() {
     setError('');
     setNotice('');
     try {
-      const updated = await finalizeGradingScope(scope.id, actor);
+      const updated = await finalizeGradingScope(scope.id, scope.version);
       applyUpdatedScope(updated);
       setDialogMode(null);
       setNotice('Grades finalized and locked for this section and grading period.');
@@ -241,15 +241,14 @@ export default function GradeFinalization() {
   );
 
   const isFinalized = Boolean(scope?.finalizedAt);
-  const isLocked = Boolean(scope?.lockedAt || scope?.finalizedAt);
+  const isLocked = Boolean(scope?.status === 'locked' || scope?.lockedAt || scope?.finalizedAt);
   const approvedCount = offerings.filter(item => item.readinessState === 'Approved').length;
-  const blockingOfferings = offerings.filter(item => item.readinessState !== 'Approved');
+  const activeOfferings = offerings.filter(item => item.totalRecords > 0);
+  const blockingOfferings = activeOfferings.filter(item => item.readinessState !== 'Approved');
   const blockingCount = blockingOfferings.length;
-  const totalStudents = offerings.length ? Math.max(...offerings.map(item => item.totalRecords || 0)) : 0;
-  const studentsWithAllGrades = offerings.length
-    ? Math.min(...offerings.map(item => item.submittedRecords || 0))
-    : 0;
-  const canFinalize = !isFinalized && offerings.length > 0 && blockingCount === 0;
+  const totalGrades = activeOfferings.reduce((sum, item) => sum + item.totalRecords, 0);
+  const submittedGrades = activeOfferings.reduce((sum, item) => sum + item.submittedRecords, 0);
+  const canFinalize = !isFinalized && activeOfferings.length > 0 && blockingCount === 0;
   const scopeLabel = scope
     ? `${scope.academicYear} / ${scope.gradingPeriod} / ${scope.gradeLevel} / ${scope.section}`
     : '';
@@ -285,7 +284,6 @@ export default function GradeFinalization() {
 
       {scope && (
         <>
-          {/* Compact scope row with Open/Locked chip and small "Not yet enforced" chip */}
           <section className="gf-scope-bar" aria-label="Grading scope selection">
             {filterKeys.map(key => (
               <label key={key} className="gf-field">
@@ -309,9 +307,6 @@ export default function GradeFinalization() {
               <StatusChip tone={isFinalized ? 'info' : isLocked ? 'blocked' : 'success'}>
                 {isFinalized ? 'Finalized' : isLocked ? 'Locked' : 'Open'}
               </StatusChip>
-              <StatusChip tone="attention" title="Deadline and lock controls await ICI2-25 backend enforcement">
-                Not yet enforced
-              </StatusChip>
             </div>
           </section>
 
@@ -319,15 +314,15 @@ export default function GradeFinalization() {
           <section className="gf-tiles" aria-label="Finalization summary">
             <StatTile
               label="Subjects approved"
-              value={`${approvedCount} / ${offerings.length}`}
-              hint={blockingCount === 0 ? 'All subjects approved' : `${blockingCount} remaining`}
+              value={`${approvedCount} / ${activeOfferings.length}`}
+              hint={!activeOfferings.length ? 'No active subject rosters' : blockingCount === 0 ? 'All active subjects approved' : `${blockingCount} remaining`}
               tone={blockingCount === 0 ? 'success' : 'attention'}
             />
             <StatTile
-              label="Students with all grades"
-              value={`${studentsWithAllGrades} / ${totalStudents}`}
+              label="Submitted grades"
+              value={`${submittedGrades} / ${totalGrades}`}
               hint={`Across ${offerings.length} subject${offerings.length === 1 ? '' : 's'}`}
-              tone={studentsWithAllGrades === totalStudents && totalStudents > 0 ? 'success' : undefined}
+              tone={submittedGrades === totalGrades && totalGrades > 0 ? 'success' : undefined}
             />
             <StatTile
               label="Deadline"
@@ -362,8 +357,8 @@ export default function GradeFinalization() {
                 <p>{scopeLabel}</p>
               </div>
               <StatusChip tone={blockingCount === 0 ? 'success' : 'attention'}>
-                {blockingCount === 0
-                  ? 'All subjects approved'
+                {!activeOfferings.length ? 'No active subject rosters' : blockingCount === 0
+                  ? 'All active subjects approved'
                   : `${blockingCount} subject${blockingCount === 1 ? '' : 's'} blocking`}
               </StatusChip>
             </div>
@@ -380,7 +375,7 @@ export default function GradeFinalization() {
                 </thead>
                 <tbody>
                   {offerings.map(offering => {
-                    const isBlocking = offering.readinessState !== 'Approved';
+                    const isBlocking = offering.totalRecords > 0 && offering.readinessState !== 'Approved';
                     return (
                       <tr key={offering.id} className={isBlocking ? 'is-blocking' : undefined}>
                         <td>
@@ -482,12 +477,12 @@ export default function GradeFinalization() {
                   <>
                     <strong>{scope.lockReason === 'deadline' ? 'Locked automatically' : 'Locked manually'}</strong>
                     <div>
-                      By {scope.lockedBy || 'Registrar'} · {formatDate(scope.lockedAt)}
+                      {scope.lockReason === 'deadline' ? formatDate(scope.deadline) : formatDate(scope.lockedAt)}
                     </div>
                   </>
                 ) : (
                   <>
-                    <strong>Window is open.</strong> Teachers can still submit grades for unapproved subjects.
+                    <strong>Window is open.</strong> Teachers can submit grades where the class allows it.
                   </>
                 )}
               </div>
@@ -531,9 +526,11 @@ export default function GradeFinalization() {
                 <div className="gf-step-meta">
                   <strong>Finalized</strong>
                   <div>
-                    By {scope.finalizedBy || 'Registrar'} · {formatDate(scope.finalizedAt)}
+                    {formatDate(scope.finalizedAt)}
                   </div>
                 </div>
+              ) : activeOfferings.length === 0 ? (
+                <p className="gf-step-meta">Add an active subject roster before finalizing.</p>
               ) : blockingCount > 0 ? (
                 <p className="gf-step-blocker" role="status">
                   {blockingCount} subject{blockingCount === 1 ? '' : 's'} remaining before finalization. Approve every
@@ -541,7 +538,7 @@ export default function GradeFinalization() {
                 </p>
               ) : (
                 <div className="gf-step-meta">
-                  <strong>All {offerings.length} subjects approved.</strong> Ready to finalize this grading period.
+                  <strong>All {activeOfferings.length} active subjects approved.</strong> Ready to finalize this grading period.
                 </div>
               )}
 
@@ -571,8 +568,9 @@ export default function GradeFinalization() {
                   <li key={item.id}>
                     <strong>{item.action}</strong>
                     <span className="gf-history-meta">
-                      {item.actor} · {formatDate(item.occurredAt)}
+                      {item.actor ? `${item.actor} · ` : ''}{formatDate(item.occurredAt)}
                     </span>
+                    {item.reason && <span>{item.reason}</span>}
                   </li>
                 ))}
               </ol>

@@ -95,7 +95,7 @@ describe('documented staff role boundaries',()=>{
     expect(firstAllowedPath(['principal'])).toBe('/academic/registrar-records');
     expect(firstAllowedPath(['cashier_ref'])).toBe('/cashiering/students');
   });
-  it.each(['principal','cashier_ref','teacher','adviser','guidance'])('keeps %s out of administrator setup',async role=>{
+  it.each(['registrar','principal','cashier_ref','teacher','adviser','guidance'])('keeps %s out of administrator setup',async role=>{
     await show('/setup',tokenFor({roles:[role],exp:future()}));
     expect(screen.getByRole('heading',{name:'Access denied'})).toBeInTheDocument();
   });

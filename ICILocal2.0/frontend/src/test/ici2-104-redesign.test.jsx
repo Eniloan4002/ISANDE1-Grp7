@@ -197,27 +197,41 @@ describe('ICI2-104 redesigned screens (chips, filters, two-pane overlaps, drawer
   });
 
   it('Grade Approvals: shows per-subject summary with unsubmitted counts and opens details in a Drawer', async () => {
-    render(
-      <MemoryRouter initialEntries={['/academic/grade-approvals']}>
-        <GradeApprovals />
-      </MemoryRouter>
-    );
+    const grade = { gradeVersion: 2, campusId: 1, studentName: 'Dela Cruz, Maria Angela', subject: 'Mathematics 9', section: '9-Rizal', value: 78 };
+    const first = { ...grade, id: 101, status: 'pending', proposedValue: 85 };
+    const second = { ...first, id: 102, studentName: 'Reyes, Joshua Miguel', subject: 'Science 9' };
+    const originalAdapter = api.defaults.adapter;
+    api.defaults.adapter = async config => ({
+      status: 200, statusText: 'OK', headers: {}, config,
+      data: config.url === '/academic/grade-corrections/101'
+        ? { id: 101, version: 1, status: 'pending', grade, originalValue: 78, proposedValue: 85, requestedBy: 2,
+            justification: 'Quiz 4 and the periodical exam were encoded under the wrong learner.' }
+        : { items: [first, second], total: 2 },
+    });
+    try {
+      render(
+        <MemoryRouter initialEntries={['/academic/grade-approvals']}>
+          <GradeApprovals />
+        </MemoryRouter>
+      );
 
-    expect(await screen.findByRole('heading', { name: 'Per-subject approval summary' })).toBeInTheDocument();
-    expect(screen.getAllByText('0 unsubmitted').length).toBeGreaterThan(0);
-    expect(screen.getByText('Dela Cruz, Maria Angela')).toBeInTheDocument();
-    expect(screen.getByText('Reyes, Joshua Miguel')).toBeInTheDocument();
+      expect(await screen.findByRole('heading', { name: 'Per-subject approval summary' })).toBeInTheDocument();
+      expect(screen.getAllByText('0 unsubmitted').length).toBeGreaterThan(0);
+      expect(screen.getByText('Dela Cruz, Maria Angela')).toBeInTheDocument();
+      expect(screen.getByText('Reyes, Joshua Miguel')).toBeInTheDocument();
 
-    // Filter queue by clicking Mathematics 9 subject card
-    fireEvent.click(screen.getByRole('button', { name: /Mathematics 9/i }));
-    expect(screen.getByText('Dela Cruz, Maria Angela')).toBeInTheDocument();
-    expect(screen.queryByText('Reyes, Joshua Miguel')).not.toBeInTheDocument();
+      // Filter queue by clicking Mathematics 9 subject card
+      fireEvent.click(screen.getByRole('button', { name: /Mathematics 9/i }));
+      expect(screen.getByText('Dela Cruz, Maria Angela')).toBeInTheDocument();
+      expect(screen.queryByText('Reyes, Joshua Miguel')).not.toBeInTheDocument();
 
-    // Open full details in a Drawer
-    fireEvent.click(screen.getByRole('button', { name: 'Review request 101' }));
-    expect(await screen.findByRole('dialog', { name: 'Review correction GCR-2026-0101' })).toBeInTheDocument();
-    expect(
-      await screen.findByText(/Quiz 4 and the periodical exam were encoded under the wrong learner/i)
-    ).toBeInTheDocument();
+      // Open full details in a Drawer
+      fireEvent.click(screen.getByRole('button', { name: 'Review request 101' }));
+      expect(await screen.findByRole('dialog', { name: 'Review correction #101' })).toBeInTheDocument();
+      expect(await screen.findAllByText(/Quiz 4 and the periodical exam were encoded under the wrong learner/i))
+        .toHaveLength(2);
+    } finally {
+      api.defaults.adapter = originalAdapter;
+    }
   });
 });
