@@ -25,6 +25,8 @@ public class GradeResolutionController {
     public record CompletionInput(@NotNull @PositiveOrZero Integer version,@NotNull @PositiveOrZero Integer gradeVersion,
         @DecimalMin("0") @DecimalMax("100") @Digits(integer=3,fraction=2) BigDecimal grade,@NotBlank @Size(max=2000) String note) {}
 
+    public record RejectInput(@NotNull @PositiveOrZero Integer version,@NotBlank @Size(max=2000) String note) {}
+
     @GetMapping("/api/academic/grade-corrections")
     public Map<String,Object> corrections(@RequestParam(defaultValue="pending") String status,@RequestParam(defaultValue="0") int page,@RequestParam(defaultValue="25") int size){return service.corrections(status,page,size);}
     @PostMapping(value="/api/academic/grade-corrections",consumes=MediaType.MULTIPART_FORM_DATA_VALUE)
@@ -53,6 +55,9 @@ public class GradeResolutionController {
     @PostMapping("/api/academic/incomplete-cases/{id}/proposals")
     @PreAuthorize("@accessPolicy.hasPermission('grades.encode')")
     public Map<String,Object> propose(@PathVariable long id,@Valid @RequestBody CompletionInput input){return service.propose(id,input);}
+    @PostMapping("/api/academic/incomplete-cases/{id}/reject")
+    @PreAuthorize("@accessPolicy.hasPermission('grades.review')")
+    public Map<String,Object> reject(@PathVariable long id,@Valid @RequestBody RejectInput input){return service.reject(id,input);}
     @PostMapping("/api/academic/incomplete-cases/{id}/complete")
     @PreAuthorize("@accessPolicy.hasPermission('grades.review')")
     public Map<String,Object> complete(@PathVariable long id,@Valid @RequestBody CompletionInput input){return service.complete(id,input);}
