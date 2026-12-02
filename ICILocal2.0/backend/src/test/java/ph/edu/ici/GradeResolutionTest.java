@@ -131,6 +131,35 @@ class GradeResolutionTest {
         assertThat(call(HttpMethod.POST,path(id)+"/follow-ups",Map.of("version",3,"note","Late","method","Phone"),teacherToken).getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
     }
 
+    @Test void registrarCannotChangeOrCompleteWithoutTheTeacherProposedGrade(){
+        long grade=inc(false),id=caseId(grade);
+        // No proposal yet: the Registrar cannot complete the case by typing a grade.
+        assertThat(call(HttpMethod.POST,path(id)+"/complete",completion(0,0,99),registrarToken).getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(call(HttpMethod.POST,path(id)+"/proposals",completion(0,0,78),teacherToken).getStatusCode()).isEqualTo(HttpStatus.OK);
+        // A different value from the Registrar is refused and nothing changes.
+        var tampered=call(HttpMethod.POST,path(id)+"/complete",completion(1,0,99),registrarToken);
+        assertThat(tampered.getStatusCode()).as(tampered.toString()).isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(db.queryForObject("SELECT value FROM grades WHERE id=?",Double.class,grade)).isNull();
+        assertThat(call(HttpMethod.GET,path(id),null,registrarToken).getBody()).containsEntry("status","registrar_review").containsEntry("proposedGrade",78.0);
+        // Approving without a value applies exactly the teacher's proposal.
+        var approved=call(HttpMethod.POST,path(id)+"/complete",Map.of("version",1,"gradeVersion",0,"note","Verified"),registrarToken);
+        assertThat(approved.getStatusCode()).as(approved.toString()).isEqualTo(HttpStatus.OK);
+        assertThat(db.queryForObject("SELECT value FROM grades WHERE id=?",Double.class,grade)).isEqualTo(78.0);
+    }
+
+    @Test void registrarRejectsTheProposalWithARemarkAndTheCaseReturnsToTheTeacher(){
+        long grade=inc(false),id=caseId(grade);
+        assertThat(call(HttpMethod.POST,path(id)+"/reject",Map.of("version",0,"note","Nothing to reject"),registrarToken).getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(call(HttpMethod.POST,path(id)+"/proposals",completion(0,0,78),teacherToken).getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(call(HttpMethod.POST,path(id)+"/reject",Map.of("version",1,"note","Score sheet shows a different mark"),teacherToken).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        var rejected=call(HttpMethod.POST,path(id)+"/reject",Map.of("version",1,"note","Score sheet shows a different mark"),registrarToken);
+        assertThat(rejected.getStatusCode()).as(rejected.toString()).isEqualTo(HttpStatus.OK);
+        assertThat(rejected.getBody()).containsEntry("status","pending_teacher_submission");
+        assertThat(db.queryForObject("SELECT value FROM grades WHERE id=?",Double.class,grade)).isNull();
+        assertThat(db.queryForObject("SELECT note FROM incomplete_follow_ups WHERE case_id=? ORDER BY id DESC LIMIT 1",String.class,id)).contains("78").contains("different mark");
+        assertThat(call(HttpMethod.POST,path(id)+"/complete",completion(2,0,78),registrarToken).getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+    }
+
     @Test void lockedIncompleteRequiresEvidenceAndAtomicRegistrarApproval(){
         long grade=inc(true),id=caseId(grade);
         var proposal=call(HttpMethod.POST,path(id)+"/proposals",completion(0,0,91.25),teacherToken);

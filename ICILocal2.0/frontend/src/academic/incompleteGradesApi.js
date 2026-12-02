@@ -31,4 +31,6 @@ async function write(id, action, input) {
 }
 export function addFollowUp(id, { note, method, version }) { return write(id, 'follow-ups', { note, method, version }); }
 export function proposeCompletion(id, { grade, note, version, gradeVersion }) { return write(id, 'proposals', { grade: Number(grade), note, version, gradeVersion }); }
-export function finalizeCompletion(id, { grade, note, version, gradeVersion }) { return write(id, 'complete', { ...(grade === undefined ? {} : { grade }), note, version, gradeVersion }); }
+// Registrar approval applies the teacher's proposed grade exactly; the Registrar cannot send a different value (ICI2-106).
+export function finalizeCompletion(id, { note, version, gradeVersion }) { return write(id, 'complete', { note, version, gradeVersion }); }
+export function rejectProposal(id, { note, version }) { return write(id, 'reject', { note, version }); }

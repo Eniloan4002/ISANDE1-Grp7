@@ -187,13 +187,29 @@ public class GradeResolutionService {
         db.update("UPDATE incomplete_cases SET proposed_value=:value,proposed_by=:actor,proposed_at=clock_timestamp(),proposed_grade_version=:version,version=version+1 WHERE id=:id",Map.of("value",input.grade(),"actor",actor(),"version",input.gradeVersion(),"id",id));
         note(id,input.note(),"System note");return incomplete(id);
     }
+    /** Registrar rejects the teacher's proposal with a remark; the proposal is cleared and the case returns to the teacher. The grade is never touched. */
+    @Transactional
+    public Map<String,Object> reject(long id,RejectInput input){
+        var grade=grade(caseGrade(id),true,true,false);var current=lockCase(id,input.version());requireInc(grade);
+        if(Boolean.TRUE.equals(grade.get("periodLocked")))throw error(HttpStatus.FORBIDDEN,"Locked periods require formal correction evidence and approval.");
+        var proposed=(BigDecimal)current.get("proposed_value");
+        if(proposed==null)throw error(HttpStatus.CONFLICT,"There is no teacher proposal to reject.");
+        audit();
+        db.update("UPDATE incomplete_cases SET proposed_value=NULL,proposed_by=NULL,proposed_at=NULL,proposed_grade_version=NULL,version=version+1 WHERE id=:id",Map.of("id",id));
+        note(id,"Registrar rejected the proposed grade "+proposed.toPlainString()+": "+input.note().trim(),"System note");
+        return incomplete(id);
+    }
     @Transactional
     public Map<String,Object> complete(long id,CompletionInput input){
         long gradeId=caseGrade(id);var grade=grade(gradeId,true,true,false);var current=lockCase(id,input.version());requireInc(grade);expected(grade,"gradeVersion",input.gradeVersion());
         if(Boolean.TRUE.equals(grade.get("periodLocked")))throw error(HttpStatus.FORBIDDEN,"Locked periods require formal correction evidence and approval.");
         if(Boolean.TRUE.equals(db.queryForObject("SELECT EXISTS(SELECT 1 FROM grade_corrections WHERE grade_id=:grade AND status='pending')",Map.of("grade",gradeId),Boolean.class)))throw error(HttpStatus.CONFLICT,"Resolve the pending formal correction first.");
-        BigDecimal value=input.grade()!=null?input.grade():(BigDecimal)current.get("proposed_value");checkRange(value);
-        if(input.grade()==null&&(current.get("proposed_grade_version")==null||((Number)current.get("proposed_grade_version")).intValue()!=input.gradeVersion()))throw error(HttpStatus.CONFLICT,"The proposal references an older grade version.");
+        // Integrity rule (ICI2-106): the teacher proposes, the Registrar verifies. The Registrar may approve or reject the proposal but never changes its value.
+        BigDecimal value=(BigDecimal)current.get("proposed_value");
+        if(value==null)throw error(HttpStatus.CONFLICT,"The teacher must propose a completion grade before the Registrar can approve it.");
+        if(input.grade()!=null&&input.grade().compareTo(value)!=0)throw error(HttpStatus.FORBIDDEN,"The Registrar cannot change the teacher-proposed grade. Approve it as proposed or reject it with a remark.");
+        checkRange(value);
+        if(current.get("proposed_grade_version")==null||((Number)current.get("proposed_grade_version")).intValue()!=input.gradeVersion())throw error(HttpStatus.CONFLICT,"The proposal references an older grade version.");
         audit();db.update("UPDATE grades SET value=:value,mark=NULL,version=version+1 WHERE id=:grade",Map.of("value",value,"grade",gradeId));closeCases(gradeId);note(id,input.note(),"System note");
         if(Boolean.TRUE.equals(grade(gradeId,false,true,false).get("periodLocked")))throw error(HttpStatus.FORBIDDEN,"The submission deadline passed; use formal correction approval.");
         return incomplete(id);
