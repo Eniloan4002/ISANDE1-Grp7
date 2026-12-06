@@ -396,8 +396,8 @@ export default function SystemSettings() {
           <p className="eyebrow">System Administrator · Configuration</p>
           <h1>System Settings</h1>
           <p>
-            Manage campus-and-term attendance windows, guidance risk thresholds, and official school-day calendars with
-            version-checked saves.
+            Manage campus-and-term first-week attendance windows, guidance risk thresholds, and approved attendance
+            calendars with version-checked saves.
           </p>
         </div>
       </header>
@@ -614,10 +614,10 @@ export default function SystemSettings() {
                     />
                   </label>
                   <label className="settings-field">
-                    Consecutive unexcused absences
+                    First-week unexcused absences
                     <input
                       type="number"
-                      aria-label="Consecutive unexcused absences"
+                      aria-label="First-week unexcused absences"
                       min="1"
                       max="366"
                       step="1"
@@ -673,10 +673,10 @@ export default function SystemSettings() {
           <section className="panel settings-section" aria-labelledby="calendar-settings-heading">
             <div className="settings-section-head">
               <div>
-                <h2 id="calendar-settings-heading">School-Day Calendar</h2>
+                <h2 id="calendar-settings-heading">Approved Attendance Calendar</h2>
                 <p>
-                  Explicitly configure school days and holidays within the academic term for daily attendance and
-                  consecutive-absence checks.
+                  Explicitly configure approved attendance dates and holidays within the academic term for first-week
+                  enrollment confirmation and absence checks.
                 </p>
               </div>
               <div className="settings-badges">

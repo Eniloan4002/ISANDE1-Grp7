@@ -5,6 +5,7 @@ import { useId, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { Failure, Pager, useDebouncedValue, useResource } from '../EnrollmentWorkspace.jsx';
 import { Button, StatTile, StatusChip } from '../ui/components.jsx';
+import { formatVoucherTag } from '../enrollment/enrollmentApi.js';
 import { gradeFor, gradeText, periodColumns, statusLabel } from './historyFormat.js';
 import { shortStudentNumber } from './studentNumber.js';
 import './academic-history.css';
@@ -16,7 +17,7 @@ const TABS = [
   { id: 'credentials', label: 'Credentials' },
   { id: 'notes', label: 'Notes' },
 ];
-const toneFor = { Complete: 'success', enrolled: 'success', completed: 'success', submitted: 'success', Incomplete: 'blocked', missing: 'blocked', invalid: 'blocked', withdrawn: 'neutral', dropped: 'neutral' };
+const toneFor = { Complete: 'success', enrolled: 'success', completed: 'success', submitted: 'success', verified: 'success', Incomplete: 'blocked', missing: 'blocked', invalid: 'blocked', withdrawn: 'neutral', dropped: 'neutral' };
 const Status = ({ value }) => <StatusChip tone={toneFor[value] ?? 'attention'}>{statusLabel(value)}</StatusChip>;
 const fullName = row => [row.first_name, row.middle_name, row.last_name].filter(Boolean).join(' ');
 const formatDate = value => value ? new Date(value).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }) : '';
@@ -149,10 +150,12 @@ function SectionsTab({ data }) {
 function CredentialsTab({ data }) {
   const credentials = data.credentials;
   if (!credentials) return <div className="empty-state"><h3>No application linked</h3><p>Credentials are tracked on the student's enrollment application.</p></div>;
+  const voucherTag = formatVoucherTag(credentials.voucher ?? data.student?.voucherCode, credentials.voucherStatus ?? data.student?.voucherStatus);
   return <section className="ah-block" aria-label="Credentials">
     <header className="ah-block-head">
       <h3>Application {credentials.applicationNumber}</h3>
       <span className="ah-muted">{credentials.submitted} of {credentials.mandatoryTotal} mandatory submitted</span>
+      {voucherTag && <StatusChip tone={voucherTag.tone}>{voucherTag.label}</StatusChip>}
       <Status value={credentials.overallStatus} />
     </header>
     <div className="ah-table-wrap"><table className="ah-table">
@@ -204,6 +207,7 @@ function StudentRecord({ studentId, tab, onTab }) {
   if (!data) return <p className="ah-muted" role="status">Loading academic history…</p>;
   const { student } = data;
   const credentials = data.credentials;
+  const voucherTag = formatVoucherTag(student.voucherCode ?? credentials?.voucher, student.voucherStatus ?? credentials?.voucherStatus);
   return <article className="ah-record" aria-label={`Academic record for ${student.name}`}>
     <header className="ah-record-head">
       <div>
@@ -217,6 +221,7 @@ function StudentRecord({ studentId, tab, onTab }) {
       </div>
       <div className="ah-record-actions">
         <StatusChip tone={student.active ? 'success' : 'neutral'}>{student.active ? 'Active' : 'Archived'}</StatusChip>
+        {voucherTag && <StatusChip tone={voucherTag.tone}>{voucherTag.label}</StatusChip>}
         {summary.latest && <Status value={summary.latest.status} />}
         <Button variant="secondary" disabled={exporting} onClick={printRecord}>{exporting ? 'Preparing PDF…' : 'Print record'}</Button>
       </div>

@@ -317,7 +317,7 @@ public class AcademicService {
         LEFT JOIN LATERAL (
           SELECT CASE
             WHEN count(rt.code)=0 THEN 'Pending'
-            WHEN count(rt.code) FILTER(WHERE coalesce(ar.status,'pending')<>'submitted')=0 THEN 'Complete'
+            WHEN count(rt.code) FILTER(WHERE coalesce(ar.status,'pending') NOT IN ('submitted','verified'))=0 THEN 'Complete'
             WHEN count(rt.code) FILTER(WHERE ar.status IN ('missing','invalid'))>0 THEN 'Incomplete'
             ELSE 'Pending' END AS status
           FROM requirement_types rt

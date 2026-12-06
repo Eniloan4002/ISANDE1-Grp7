@@ -3,7 +3,6 @@ package ph.edu.ici.enrollment;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
-import java.security.MessageDigest;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.*;
@@ -20,24 +19,26 @@ import ph.edu.ici.students.StudentInput;
 /**
  * Student-facing online enrollment portal backend.
  * Exposes only non-sensitive enrollment catalogs and accepts new applicant submissions
- * with optional requirement document uploads.
+ * with hardened requirement document uploads (magic-byte check, size caps, malware scan,
+ * randomized storage keys outside any public web path).
  */
 @Service
 public class PublicEnrollmentService {
-    private static final long MAX_FILE_BYTES = 2L * 1024 * 1024;
-    private static final Set<String> ALLOWED_EXTENSIONS = Set.of("pdf", "jpg", "jpeg", "png");
-    private static final Set<String> ALLOWED_CONTENT_TYPES = Set.of(
-        "application/pdf", "image/jpeg", "image/jpg", "image/png"
-    );
-
     private final NamedParameterJdbcTemplate db;
     private final ObjectMapper json;
     private final DuplicateService duplicates;
+    private final HardenedUploadValidator uploadValidator;
 
-    public PublicEnrollmentService(NamedParameterJdbcTemplate db, ObjectMapper json, DuplicateService duplicates) {
+    public PublicEnrollmentService(
+        NamedParameterJdbcTemplate db,
+        ObjectMapper json,
+        DuplicateService duplicates,
+        HardenedUploadValidator uploadValidator
+    ) {
         this.db = db;
         this.json = json;
         this.duplicates = duplicates;
+        this.uploadValidator = uploadValidator;
     }
 
     private ResponseStatusException error(HttpStatus status, String message) {
@@ -62,40 +63,6 @@ public class PublicEnrollmentService {
         } catch (Exception e) {
             throw error(HttpStatus.BAD_REQUEST, "Invalid application profile.");
         }
-    }
-
-    private String sanitizeFilename(String original) {
-        String name = original == null ? "" : original.replace('\\', '/');
-        int slash = name.lastIndexOf('/');
-        if (slash >= 0) name = name.substring(slash + 1);
-        name = name.replaceAll("[\\r\\n\\t\\p{Cntrl}]", "").trim();
-        if (name.isBlank()) name = "document";
-        return name.length() > 180 ? name.substring(name.length() - 180) : name;
-    }
-
-    private String fileExtension(String filename) {
-        int dot = filename.lastIndexOf('.');
-        if (dot < 0 || dot == filename.length() - 1) return "";
-        return filename.substring(dot + 1).toLowerCase(Locale.ROOT);
-    }
-
-    private String sha256Prefix(byte[] bytes) {
-        try {
-            byte[] digest = MessageDigest.getInstance("SHA-256").digest(bytes);
-            StringBuilder sb = new StringBuilder(16);
-            for (int i = 0; i < 8 && i < digest.length; i++) {
-                sb.append(String.format("%02x", digest[i]));
-            }
-            return sb.toString();
-        } catch (Exception e) {
-            return UUID.randomUUID().toString().replace("-", "").substring(0, 16);
-        }
-    }
-
-    private String formatBytes(long size) {
-        if (size < 1024) return size + " B";
-        if (size < 1024 * 1024) return String.format(Locale.ROOT, "%.1f KB", size / 1024.0);
-        return String.format(Locale.ROOT, "%.2f MB", size / (1024.0 * 1024.0));
     }
 
     @Transactional(readOnly = true)
@@ -179,53 +146,10 @@ public class PublicEnrollmentService {
             throw error(HttpStatus.BAD_REQUEST, "Choose at most one primary guardian.");
         }
 
-        // Validate uploaded files before inserting any database rows.
-        List<String> codes = documentCodes == null ? List.of() : documentCodes;
-        List<MultipartFile> uploads = files == null ? List.of() : files;
-        if (!uploads.isEmpty() && codes.size() != uploads.size()) {
-            throw error(HttpStatus.BAD_REQUEST, "Each uploaded document must specify its requirement code.");
-        }
-
+        // Validate uploaded files (magic bytes, size limits, filename hygiene, malware scan) before any DB writes.
         Set<String> validReqCodes = new HashSet<>(db.queryForList("SELECT code FROM requirement_types", Map.of(), String.class));
-        record ValidatedUpload(String code, String filename, String contentType, byte[] content, String hash) {
-            int sizeBytes() { return content.length; }
-        }
-        List<ValidatedUpload> validatedUploads = new ArrayList<>();
-        Set<String> seenCodes = new HashSet<>();
-
-        for (int i = 0; i < uploads.size(); i++) {
-            MultipartFile file = uploads.get(i);
-            if (file == null || file.isEmpty()) continue;
-            String code = text(codes.get(i));
-            if (code == null || !validReqCodes.contains(code)) {
-                throw error(HttpStatus.BAD_REQUEST, "Unknown requirement document type: " + codes.get(i));
-            }
-            if (!seenCodes.add(code)) {
-                throw error(HttpStatus.BAD_REQUEST, "Duplicate upload for requirement: " + code);
-            }
-            if (file.getSize() > MAX_FILE_BYTES) {
-                throw error(HttpStatus.BAD_REQUEST, "Each uploaded file must be 2 MB or smaller.");
-            }
-            String safeName = sanitizeFilename(file.getOriginalFilename());
-            String ext = fileExtension(safeName);
-            String contentType = file.getContentType() == null ? "" : file.getContentType().toLowerCase(Locale.ROOT);
-            if (!ALLOWED_EXTENSIONS.contains(ext) && !ALLOWED_CONTENT_TYPES.contains(contentType)) {
-                throw error(HttpStatus.BAD_REQUEST, "Unsupported file format for " + safeName + ". Upload PDF, JPG, or PNG.");
-            }
-            byte[] bytes;
-            try {
-                bytes = file.getBytes();
-            } catch (IOException e) {
-                throw error(HttpStatus.BAD_REQUEST, "Unable to read uploaded file " + safeName + ".");
-            }
-            validatedUploads.add(new ValidatedUpload(
-                code,
-                safeName,
-                contentType.isBlank() ? ("pdf".equals(ext) ? "application/pdf" : "image/" + ext) : contentType,
-                bytes,
-                sha256Prefix(bytes)
-            ));
-        }
+        List<HardenedUploadValidator.ValidatedUpload> validatedUploads =
+            uploadValidator.validateAll(documentCodes, files, validReqCodes);
 
         String appNumber = "APP-" + LocalDate.now().getYear() + "-" + UUID.randomUUID().toString().replace("-", "").substring(0, 8).toUpperCase(Locale.ROOT);
         Instant now = Instant.now();
@@ -234,9 +158,10 @@ public class PublicEnrollmentService {
         for (var u : validatedUploads) {
             var doc = new LinkedHashMap<String, Object>();
             doc.put("code", u.code());
-            doc.put("originalFilename", u.filename());
-            doc.put("contentType", u.contentType());
+            doc.put("originalFilename", u.originalFilename());
+            doc.put("contentType", u.mediaType());
             doc.put("sizeBytes", u.sizeBytes());
+            doc.put("sha256", u.sha256());
             doc.put("uploadedAt", now.toString());
             uploadedDocsMeta.add(doc);
         }
@@ -303,8 +228,7 @@ public class PublicEnrollmentService {
             """, params, Long.class);
 
         for (var u : validatedUploads) {
-            String storageKey = "portal-uploads/" + appNumber + "/" + u.code() + "-" + u.hash();
-            String note = "Uploaded via online enrollment portal (" + formatBytes(u.sizeBytes()) + "). Pending registrar verification.";
+            String note = "Uploaded via online enrollment portal (" + HardenedUploadValidator.formatBytes(u.sizeBytes()) + "). Pending registrar verification.";
             db.update("""
                 INSERT INTO application_requirements(
                     application_id, requirement_code, status, storage_key, original_filename, notes, version
@@ -314,14 +238,15 @@ public class PublicEnrollmentService {
                 """, Map.of(
                 "appId", id,
                 "code", u.code(),
-                "storageKey", storageKey,
-                "filename", u.filename(),
+                "storageKey", u.storageKey(),
+                "filename", u.originalFilename(),
                 "notes", note
             ));
             db.update("""
                 INSERT INTO portal_requirement_attachments (application_id, requirement_code, content)
                 VALUES (:appId, :code, :content)
                 """, Map.of("appId", id, "code", u.code(), "content", u.content()));
+            uploadValidator.persistPrivateCopyIfConfigured(u);
         }
 
         duplicates.scanPublic(id);

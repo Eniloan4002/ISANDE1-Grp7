@@ -9,14 +9,14 @@ const SIGNAL_LABELS = {
   incomplete_grades: 'Incomplete grades',
   failing_grades: 'Failing grades',
   overdue_credentials: 'Overdue credentials',
-  consecutive_unexcused_absences: 'Consecutive absences',
+  consecutive_unexcused_absences: 'First-week absence flag',
 };
 
 const UNCONFIGURED_LABELS = {
   failing_grade_threshold: 'Failing grade threshold not configured',
   credential_due_date: 'Credential due date not configured',
-  consecutive_absence_threshold: 'Consecutive absence threshold not configured',
-  school_calendar_gaps: 'School calendar has unconfigured dates',
+  consecutive_absence_threshold: 'First-week absence threshold not configured',
+  school_calendar_gaps: 'Approved attendance dates have unconfigured gaps',
 };
 
 const optionValue = value => (value == null ? '' : String(value));
@@ -181,7 +181,7 @@ function StudentMonitoringDetail({ student, onReferred }) {
             }`}
           >
             <h4>
-              <span>Consecutive unexcused absences</span>
+              <span>First-week unexcused absences</span>
               <span
                 className={`status ${
                   signals.includes('consecutive_unexcused_absences') ? 'status-danger' : 'status-success'
@@ -192,8 +192,8 @@ function StudentMonitoringDetail({ student, onReferred }) {
             </h4>
             <p>
               {unconfigured.includes('consecutive_absence_threshold')
-                ? 'Consecutive absence threshold is not configured for this term.'
-                : `${student.consecutiveUnexcusedAbsences ?? 0} consecutive unexcused absence(s) recorded on school days.`}
+                ? 'First-week absence threshold is not configured for this term.'
+                : `${student.consecutiveUnexcusedAbsences ?? 0} unexcused absence(s) recorded on configured first-week attendance dates.`}
             </p>
           </article>
         </div>
@@ -464,7 +464,7 @@ export default function StudentMonitoring() {
         <p className="eyebrow">Academic records / Teacher adviser</p>
         <h1>Student Monitoring</h1>
         <p>
-          Monitor INC grades, failing grades, missing credentials, and absences for your advisory section, and refer students to Guidance.
+          Monitor INC grades, failing grades, missing credentials, and first-week absence flags for your advisory section, and refer students to Guidance.
         </p>
       </header>
 
@@ -644,7 +644,7 @@ export default function StudentMonitoring() {
                       <td>
                         INC: <strong>{student.incompleteGrades}</strong> · Failing:{' '}
                         <strong>{student.failingGrades}</strong> · Missing:{' '}
-                        <strong>{student.missingRequirements}</strong> · Absences:{' '}
+                        <strong>{student.missingRequirements}</strong> · First-week absences:{' '}
                         <strong>{student.consecutiveUnexcusedAbsences}</strong>
                       </td>
                       <td>

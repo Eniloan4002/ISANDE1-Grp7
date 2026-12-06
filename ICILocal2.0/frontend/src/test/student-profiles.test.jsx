@@ -149,7 +149,7 @@ describe('Guidance Student Profiles screen (ICI2-59)', () => {
 
     // Risk signals & counseling cases displayed
     expect(await screen.findByText('Failing grades')).toBeInTheDocument();
-    expect(screen.getByText('Consecutive absences')).toBeInTheDocument();
+    expect(screen.getByText('First-week absence flag')).toBeInTheDocument();
     expect(await screen.findByText('Four consecutive absences and two failing subjects.')).toBeInTheDocument();
 
     // Links into the counseling case screen and read-only enforcement (no edit/save forms)

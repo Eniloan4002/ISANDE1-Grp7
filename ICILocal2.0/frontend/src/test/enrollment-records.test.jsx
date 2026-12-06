@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import EnrollmentRecords from '../enrollment/EnrollmentRecords.jsx';
 import { apiRequest } from '../api.js';
@@ -108,5 +108,28 @@ describe('Enrollment Records', () => {
     });
     show();
     expect(await screen.findByRole('alert')).toHaveTextContent('Service unavailable; retry.');
+  });
+
+  it('displays voucher status in the student record table and drawer and filters by voucher status (ICI2-114)', async () => {
+    apiRequest.mockImplementation(async path => {
+      if (path === '/api/enrollment/reference-data') return reference;
+      if (path.startsWith('/api/sections?')) return { items: [], total: 0 };
+      if (path.startsWith('/api/enrollment/applications?')) {
+        return { items: [{ ...rows[0], voucher: 'QVR', voucherStatus: 'verified' }], total: 1 };
+      }
+      if (path === '/api/intake/applications/10') {
+        return { ...detail, workflow: { voucherState: { code: 'QVR', status: 'verified' } } };
+      }
+      throw new Error(`Unexpected ${path}`);
+    });
+    show();
+    expect(await screen.findByText('QVR · Verified')).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Voucher status'), { target: { value: 'verified' } });
+    await waitFor(() => expect(paths().some(path => path.startsWith('/api/enrollment/applications?') && path.includes('voucherStatus=verified'))).toBe(true));
+
+    fireEvent.click(screen.getByRole('button', { name: 'View record for Ana Santos' }));
+    const drawer = await screen.findByRole('dialog', { name: 'Ana Santos' });
+    expect(await within(drawer).findByText('QVR')).toBeInTheDocument();
+    expect(within(drawer).getByText('Verified')).toBeInTheDocument();
   });
 });

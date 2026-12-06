@@ -12,9 +12,17 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 import ph.edu.ici.auth.StaffIdentity;
 import ph.edu.ici.auth.AccessPolicy;
+import ph.edu.ici.notifications.NotificationService;
 
 @Service
 public class RequirementService {
+    public static final String VOUCHER_CODE="VOUCHER";
+    public static final Set<String> VOUCHER_PROGRAM_CODES=Set.of("QVR","ESC","ALS");
+    public static boolean isVoucherApplicable(String voucherCode){return voucherCode!=null&&VOUCHER_PROGRAM_CODES.contains(voucherCode);}
+    public static String resolveVoucherStatus(String voucherCode,Item voucherItem){
+        if(voucherItem!=null&&voucherItem.recorded())return voucherItem.status();
+        return isVoucherApplicable(voucherCode)?"pending":"not_applicable";
+    }
     public record Item(String code,String name,boolean mandatory,String status,int version,
             boolean recorded,String notes,Long verifiedBy,Instant verifiedAt,
             Long updatedBy,Instant updatedAt,String originalFilename,boolean attachmentAvailable) {}
@@ -22,11 +30,12 @@ public class RequirementService {
     public record Summary(String overallStatus,int mandatoryTotal,int submitted,int missing,int pending,
             int invalid,boolean credentialsComplete) {}
     public record Checklist(long applicationId,String applicationNumber,long campusId,Long studentId,
-            Summary summary,List<Item> items) {}
+            String voucher,String voucherStatus,Summary summary,List<Item> items) {}
 
     private final NamedParameterJdbcTemplate db;
     private final AccessPolicy accessPolicy;
-    public RequirementService(NamedParameterJdbcTemplate db,AccessPolicy accessPolicy){this.accessPolicy=accessPolicy;this.db=db;}
+    private final NotificationService notifications;
+    public RequirementService(NamedParameterJdbcTemplate db,AccessPolicy accessPolicy,NotificationService notifications){this.accessPolicy=accessPolicy;this.db=db;this.notifications=notifications;}
     private StaffIdentity identity(){return (StaffIdentity)SecurityContextHolder.getContext().getAuthentication().getPrincipal();}
     private List<Long> scope(){return accessPolicy.campuses("enrollment.manage");}
     private ResponseStatusException missing(){return new ResponseStatusException(HttpStatus.NOT_FOUND,"Application or requirement not found.");}
@@ -36,7 +45,7 @@ public class RequirementService {
     }
     private Map<String,Object> application(long id,boolean lock){
         var campuses=scope();if(campuses.isEmpty())throw missing();
-        var rows=db.queryForList("SELECT id,application_number,campus_id,student_id FROM applications WHERE id=:id AND campus_id IN (:campuses)"+(lock?" FOR UPDATE":""),Map.of("id",id,"campuses",campuses));
+        var rows=db.queryForList("SELECT id,application_number,campus_id,student_id,voucher_code FROM applications WHERE id=:id AND campus_id IN (:campuses)"+(lock?" FOR UPDATE":""),Map.of("id",id,"campuses",campuses));
         if(rows.isEmpty())throw missing();return rows.getFirst();
     }
     private void requireType(String code){
@@ -65,7 +74,7 @@ public class RequirementService {
         var required=items.stream().filter(Item::mandatory).toList();
         int submitted=0,missing=0,pending=0,invalid=0;
         for(var item:required)switch(item.status()){
-            case "submitted" -> submitted++;
+            case "submitted","verified" -> submitted++;
             case "missing" -> missing++;
             case "invalid" -> invalid++;
             default -> pending++;
@@ -73,7 +82,10 @@ public class RequirementService {
         String status=required.isEmpty()?"Pending":submitted==required.size()?"Complete":missing>0||invalid>0?"Incomplete":"Pending";
         var summary=new Summary(status,required.size(),submitted,missing,pending,invalid,status.equals("Complete"));
         Number student=(Number)application.get("student_id");
-        return new Checklist(id,(String)application.get("application_number"),((Number)application.get("campus_id")).longValue(),student==null?null:student.longValue(),summary,items);
+        String voucherCode=(String)application.get("voucher_code");
+        var voucherItem=items.stream().filter(i->VOUCHER_CODE.equals(i.code())).findFirst().orElse(null);
+        String voucherStatus=resolveVoucherStatus(voucherCode,voucherItem);
+        return new Checklist(id,(String)application.get("application_number"),((Number)application.get("campus_id")).longValue(),student==null?null:student.longValue(),voucherCode,voucherStatus,summary,items);
     }
     @Transactional(readOnly=true,isolation=Isolation.REPEATABLE_READ)
     public Checklist checklist(long applicationId){return assemble(application(applicationId,false));}
@@ -117,20 +129,21 @@ public class RequirementService {
             db.update("""
                 INSERT INTO application_requirements(application_id,requirement_code,status,notes,version,verified_by,verified_at)
                 VALUES (:id,:code,:status,:notes,1,
-                    CASE WHEN :status='submitted' THEN CAST(:actor AS bigint) ELSE NULL END,
-                    CASE WHEN :status='submitted' THEN current_timestamp ELSE NULL END)
+                    CASE WHEN :status IN ('submitted','verified') THEN CAST(:actor AS bigint) ELSE NULL END,
+                    CASE WHEN :status IN ('submitted','verified') THEN current_timestamp ELSE NULL END)
                 """,params);
         }else{
             // Retain original verifier/time on note-only changes. A subsequent
-            // transition into submitted gets a fresh verified staff/time pair.
+            // transition into submitted or verified gets a fresh verified staff/time pair.
             db.update("""
                 UPDATE application_requirements SET
-                  verified_by=CASE WHEN :status<>'submitted' THEN NULL WHEN status='submitted' THEN verified_by ELSE CAST(:actor AS bigint) END,
-                  verified_at=CASE WHEN :status<>'submitted' THEN NULL WHEN status='submitted' THEN verified_at ELSE current_timestamp END,
+                  verified_by=CASE WHEN :status NOT IN ('submitted','verified') THEN NULL WHEN status=:status THEN verified_by ELSE CAST(:actor AS bigint) END,
+                  verified_at=CASE WHEN :status NOT IN ('submitted','verified') THEN NULL WHEN status=:status THEN verified_at ELSE current_timestamp END,
                   status=:status,notes=:notes,version=version+1
                 WHERE application_id=:id AND requirement_code=:code
                 """,params);
         }
+        notifications.notifyMissingRequirement(applicationId,code,input.status(),notes);
         return assemble(application);
     }
 

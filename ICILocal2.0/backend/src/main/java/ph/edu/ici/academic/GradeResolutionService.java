@@ -12,13 +12,15 @@ import org.springframework.transaction.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 import ph.edu.ici.auth.*;
+import ph.edu.ici.notifications.NotificationService;
 import static ph.edu.ici.academic.GradeResolutionController.*;
 
 @Service
 public class GradeResolutionService {
     private final NamedParameterJdbcTemplate db;
     private final AccessPolicy access;
-    public GradeResolutionService(NamedParameterJdbcTemplate db,AccessPolicy access){this.db=db;this.access=access;}
+    private final NotificationService notifications;
+    public GradeResolutionService(NamedParameterJdbcTemplate db,AccessPolicy access,NotificationService notifications){this.db=db;this.access=access;this.notifications=notifications;}
     private ResponseStatusException error(HttpStatus s,String message){return new ResponseStatusException(s,message);}
     private long actor(){return ((StaffIdentity)SecurityContextHolder.getContext().getAuthentication().getPrincipal()).userId();}
     private long number(Map<String,Object> row,String key){return ((Number)row.get(key)).longValue();}
@@ -139,6 +141,7 @@ public class GradeResolutionService {
             closeCases(number(grade,"gradeId"));
         }
         db.update("UPDATE grade_corrections SET status=:status,reviewed_by=:actor,reviewed_at=clock_timestamp(),review_reason=:reason,version=version+1 WHERE id=:id",Map.of("status",input.decision().equals("approve")?"applied":"rejected","actor",actor(),"reason",input.reason().trim(),"id",id));
+        notifications.notifyGradeCorrectionReviewed(id,number(request,"requested_by"),number(grade,"campusId"),input.decision(),input.reason());
         return correction(id);
     }
     private void closeCases(long gradeId){db.update("UPDATE incomplete_cases SET status='resolved',resolved_at=clock_timestamp(),resolved_by=:actor,version=version+1 WHERE grade_id=:grade AND status<>'resolved'",Map.of("actor",actor(),"grade",gradeId));}

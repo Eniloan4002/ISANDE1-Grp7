@@ -164,4 +164,36 @@ describe('Requirements checklist drawer (ICI2-98)', () => {
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Close' }));
     await waitFor(() => expect(screen.getByRole('button', { name: 'Open APP-10' })).toHaveFocus());
   });
+
+  it('marks the voucher requirement as submitted and verified and filters by voucher status (ICI2-114)', async () => {
+    detail = fixture();
+    detail.voucher = 'QVR';
+    detail.workflow.voucherState = { code: 'QVR', status: 'submitted', applicable: true, verified: false };
+    detail.workflow.checklist.voucher = 'QVR';
+    detail.workflow.checklist.voucherStatus = 'submitted';
+    detail.workflow.checklist.items.push(item('VOUCHER', 'Voucher / Subsidy Certificate', { mandatory: false, status: 'submitted', version: 1 }));
+    show();
+
+    const drawer = await screen.findByRole('dialog', { name: 'Requirements Checklist' });
+    expect(within(drawer).getByText('QVR · Submitted')).toBeInTheDocument();
+    fireEvent.click(within(drawer).getByRole('button', { name: 'Edit VOUCHER' }));
+    const select = within(drawer).getByLabelText('Status: VOUCHER');
+    expect(select).toHaveValue('submitted');
+    fireEvent.change(select, { target: { value: 'verified' } });
+    fireEvent.change(within(drawer).getByLabelText('Verification notes: VOUCHER'), { target: { value: 'Verified DepEd QVR certificate' } });
+    detail.workflow.voucherState = { code: 'QVR', status: 'verified', applicable: true, verified: true };
+    detail.workflow.checklist.voucherStatus = 'verified';
+    detail.workflow.checklist.items[3] = { ...detail.workflow.checklist.items[3], status: 'verified', version: 2, notes: 'Verified DepEd QVR certificate' };
+    fireEvent.click(within(drawer).getByRole('button', { name: 'Save VOUCHER' }));
+
+    await waitFor(() => expect(apiRequest).toHaveBeenCalledWith(
+      '/api/applications/10/requirements/VOUCHER',
+      expect.objectContaining({ method: 'PUT', body: JSON.stringify({ status: 'verified', notes: 'Verified DepEd QVR certificate', version: 1 }) })
+    ));
+    expect(await within(drawer).findByText('QVR · Verified')).toBeInTheDocument();
+    expect(within(drawer).getByText('Voucher / Subsidy Certificate').closest('li')).toHaveTextContent('Verified');
+
+    fireEvent.change(screen.getByLabelText('Filter by voucher status'), { target: { value: 'verified' } });
+    await waitFor(() => expect(apiRequest.mock.calls.some(([path]) => path.startsWith('/api/enrollment/applications?') && path.includes('voucherStatus=verified'))).toBe(true));
+  });
 });

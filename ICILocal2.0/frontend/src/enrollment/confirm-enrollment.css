@@ -16,6 +16,8 @@
 .ce-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 16px; margin: 0 0 16px; }
 .ce-facts dt { color: var(--ink-2); font-size: 12px; font-weight: 600; }
 .ce-facts dd { margin: 0; font-size: 14px; overflow-wrap: anywhere; }
+.ce-fact-wide { grid-column: 1 / -1; }
+.ce-voucher-note { display: block; margin-top: 4px; color: var(--ink-2); font-size: 12px; }
 .ce-checks, .ce-other { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 6px; }
 .ce-check { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; }
 .ce-check small { display: block; color: var(--ink-2); font-size: 12px; }

@@ -179,7 +179,7 @@ function AttendanceRecorder() {
     {classes.status === 'ready' && classes.items.length === 0 && <div className="empty-state"><h3>No classes assigned this term</h3><p>Classes appear here once the registrar assigns you to them.</p></div>}
     <Failure error={roster.error} />
     {roster.status === 'loading' && <p role="status">Loading class roster…</p>}
-    {roster.status === 'ready' && roster.days.length === 0 && <div className="empty-state"><h3>No school days on the calendar</h3><p>Attendance can only be recorded on dates the registrar has set as school days for this campus and term.</p></div>}
+    {roster.status === 'ready' && roster.days.length === 0 && <div className="empty-state"><h3>No school days on the calendar</h3><p>First-week class attendance can only be recorded on dates the registrar has configured as approved attendance dates for this campus and term.</p></div>}
     {roster.status === 'ready' && roster.days.length > 0 && <>
       <div className="ac-stats" aria-label="Attendance summary">
         <StatTile label="Present" value={counts.present} tone="success" />
@@ -328,7 +328,7 @@ function SchoolDayCalendar() {
       <div className="rs-actions"><button type="submit" className="ui-btn ui-btn-secondary">Add dates</button></div>
     </form>
     <section className="panel rs-section" aria-labelledby="calendar-title">
-      <header><div><h2 id="calendar-title">School-day calendar</h2><p className="ac-muted">Untick a date to make it a non-school day. A date that already has attendance cannot be unticked.</p></div></header>
+      <header><div><h2 id="calendar-title">Approved attendance calendar</h2><p className="ac-muted">Untick a date to make it a non-school day. A date that already has attendance cannot be unticked.</p></div></header>
       {calendar.status === 'loading' && <p role="status">Loading calendar…</p>}
       {calendar.status === 'ready' && allDates.length === 0 && <div className="empty-state"><h3>No school days set for this term</h3><p>Add a range of dates above.</p></div>}
       {allDates.length > 0 && <ul className="rs-days">{allDates.map(day => <li key={day}><label>
@@ -352,14 +352,14 @@ export default function DailyAttendance() {
   const canRecord = roles.includes('teacher');
   const canEditCalendar = roles.includes('registrar') || roles.includes('admin');
   const [tab, setTab] = useState(canRecord ? 'record' : 'calendar');
-  const tabs = [canRecord && ['record', 'Record attendance'], canEditCalendar && ['calendar', 'School-day calendar']].filter(Boolean);
+  const tabs = [canRecord && ['record', 'Record attendance'], canEditCalendar && ['calendar', 'Approved attendance calendar']].filter(Boolean);
   return <div className="enrollment-workspace ac-screen rs-screen">
     <header className="page-heading">
       <p className="eyebrow">Academic records</p>
-      <h1>Daily Attendance</h1>
-      <p>Daily class attendance on school days. This is separate from first-week enrollment attendance.</p>
+      <h1>First-Week Class Attendance</h1>
+      <p>First-week class attendance check-ins used to confirm active enrollment and prevent ghost students or invalid voucher claims. Term-long daily attendance tracking is outside current scope.</p>
     </header>
-    {tabs.length > 1 && <div className="rs-tabs" role="tablist" aria-label="Daily attendance views">
+    {tabs.length > 1 && <div className="rs-tabs" role="tablist" aria-label="First-week class attendance views">
       {tabs.map(([key, label]) => <button key={key} type="button" role="tab" aria-selected={tab === key} onClick={() => setTab(key)}>{label}</button>)}
     </div>}
     {tab === 'record' && canRecord && <AttendanceRecorder />}

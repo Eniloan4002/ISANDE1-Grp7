@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Link } from 'react-router';
 import { apiRequest } from '../api.js';
 import { Button, Dialog, StatusChip } from '../ui/components.jsx';
+import { formatVoucherTag } from './enrollmentApi.js';
 import './confirm-enrollment.css';
 
 const docTone = { Complete: 'success', Incomplete: 'blocked', Pending: 'attention' };
@@ -22,15 +23,17 @@ export function attendanceStep(row) {
 
 export function AttendanceTable({ rows, selected, onRecord, onConfirm }) {
   return <div className="ce-table-wrap"><table className="ce-table">
-    <thead><tr><th scope="col">Applicant</th><th scope="col">Program</th><th scope="col">Documents</th><th scope="col">Attendance</th><th scope="col"><span className="ce-hidden">Next step</span></th></tr></thead>
+    <thead><tr><th scope="col">Applicant</th><th scope="col">Program</th><th scope="col">Documents</th><th scope="col">Voucher</th><th scope="col">Attendance</th><th scope="col"><span className="ce-hidden">Next step</span></th></tr></thead>
     <tbody>{rows.map(row => {
       const step = attendanceStep(row);
       const label = `${step.label}: ${row.name}`;
       const enrolled = row.status === 'enrolled';
+      const voucherTag = formatVoucherTag(row.voucher, row.voucherStatus);
       return <tr key={row.id} className={String(row.id) === selected ? 'is-selected' : undefined} aria-current={String(row.id) === selected ? 'true' : undefined}>
         <td data-label="Applicant"><div><strong>{row.name}</strong><small>{row.lrn ? `LRN ${row.lrn}` : 'No LRN'}</small></div></td>
         <td data-label="Program"><div><span className="ce-line">{row.program}{row.gradeLevel ? ` · Grade ${row.gradeLevel}` : ''}</span><small>{row.campus}{row.term ? ` · ${row.term}` : ''}</small></div></td>
         <td data-label="Documents"><StatusChip tone={docTone[row.requirementsStatus] ?? 'neutral'}>{row.requirementsStatus ?? '—'}</StatusChip></td>
+        <td data-label="Voucher">{voucherTag ? <StatusChip tone={voucherTag.tone}>{voucherTag.label}</StatusChip> : '—'}</td>
         <td data-label="Attendance">{row.attendancePresent || enrolled
           ? <StatusChip tone="success">Present</StatusChip>
           : <StatusChip tone="attention">Not recorded</StatusChip>}</td>
@@ -59,6 +62,10 @@ export function ConfirmEnrollmentDialog({ detail, programName, termName, onClose
   const [error, setError] = useState('');
   const app = detail.application;
   const documents = detail.checklist?.summary?.overallStatus === 'Complete';
+  const voucherState = detail.voucherState ?? null;
+  const voucherCode = voucherState?.code ?? app.voucher ?? detail.checklist?.voucher ?? null;
+  const voucherStatus = voucherState?.status ?? app.voucherStatus ?? detail.checklist?.voucherStatus ?? null;
+  const voucherTag = formatVoucherTag(voucherCode, voucherStatus);
   const gateMessages = ['Submit every mandatory credential.', 'Record present orientation / first-week attendance.', 'Resolve open duplicate cases first.'];
   const otherBlockers = (detail.blockers ?? []).filter(item => !gateMessages.includes(item));
 
@@ -84,6 +91,13 @@ export function ConfirmEnrollmentDialog({ detail, programName, termName, onClose
     <dl className="ce-facts">
       <div><dt>Program</dt><dd>{programName || '—'}</dd></div>
       <div><dt>Term</dt><dd>{termName || '—'}</dd></div>
+      {voucherTag && <div className="ce-fact-wide">
+        <dt>Voucher</dt>
+        <dd>
+          <StatusChip tone={voucherTag.tone}>{voucherTag.label}</StatusChip>
+          {voucherState?.confirmationNote && <small className="ce-voucher-note">{voucherState.confirmationNote}</small>}
+        </dd>
+      </div>}
     </dl>
     <ul className="ce-checks" aria-label="Enrollment checks">
       <Check ok={documents} detail="Every mandatory credential must be marked Submitted.">Documents complete</Check>

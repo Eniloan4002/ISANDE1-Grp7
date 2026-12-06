@@ -20,14 +20,14 @@ const SIGNAL_LABELS = {
   incomplete_grades: 'Incomplete grades',
   failing_grades: 'Failing grades',
   overdue_credentials: 'Overdue credentials',
-  consecutive_unexcused_absences: 'Consecutive absences',
+  consecutive_unexcused_absences: 'First-week absence flag',
 };
 
 const UNCONFIGURED_LABELS = {
   failing_grade_threshold: 'Failing grade threshold not configured',
   credential_due_date: 'Credential due date not configured',
-  consecutive_absence_threshold: 'Consecutive absence threshold not configured',
-  school_calendar_gaps: 'School calendar has unconfigured dates',
+  consecutive_absence_threshold: 'First-week absence threshold not configured',
+  school_calendar_gaps: 'Approved attendance dates have unconfigured gaps',
 };
 
 const CASE_STATUS_META = {
@@ -213,7 +213,7 @@ function RiskDetailsPanel({ student, onCaseOpened }) {
             }`}
           >
             <h4>
-              <span>Consecutive unexcused absences</span>
+              <span>First-week unexcused absences</span>
               <span
                 className={`status ${
                   signals.includes('consecutive_unexcused_absences') ? 'status-danger' : 'status-success'
@@ -224,10 +224,10 @@ function RiskDetailsPanel({ student, onCaseOpened }) {
             </h4>
             <p>
               {unconfigured.includes('consecutive_absence_threshold')
-                ? 'Consecutive absence threshold has not been configured for this campus and term.'
+                ? 'First-week absence threshold has not been configured for this campus and term.'
                 : unconfigured.includes('school_calendar_gaps')
-                  ? `Trailing streak: ${student.consecutiveUnexcusedAbsences ?? 0} day(s). Note: some dates in this term are not configured in the school calendar.`
-                  : `${student.consecutiveUnexcusedAbsences ?? 0} consecutive unexcused absence(s) on configured school days up to the evaluation date.`}
+                  ? `Recorded absences: ${student.consecutiveUnexcusedAbsences ?? 0} day(s). Note: some first-week attendance dates in this term are not configured on the calendar.`
+                  : `${student.consecutiveUnexcusedAbsences ?? 0} unexcused absence(s) recorded on configured first-week attendance dates up to the evaluation date.`}
             </p>
           </article>
         </div>
@@ -645,7 +645,7 @@ export function AtRiskReports() {
         <p className="eyebrow">Guidance office · At-risk monitoring</p>
         <h1>Reports</h1>
         <p>
-          Identify students with incomplete grades, failing grades, overdue credentials, or consecutive unexcused absences and open confidential counseling cases.
+          Identify students with incomplete grades, failing grades, overdue credentials, or first-week absence flags and open confidential counseling cases.
         </p>
       </header>
 

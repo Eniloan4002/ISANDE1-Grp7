@@ -15,7 +15,7 @@ const SIGNAL_LABELS = {
   incomplete_grades: 'Incomplete grades',
   failing_grades: 'Failing grades',
   overdue_credentials: 'Overdue credentials',
-  consecutive_unexcused_absences: 'Consecutive absences',
+  consecutive_unexcused_absences: 'First-week absence flag',
 };
 
 const CASE_STATUS_META = {
@@ -202,7 +202,7 @@ function StudentProfileDetail({ studentId }) {
                           <td>
                             INC: <strong>{row.incompleteGrades ?? 0}</strong> · Failing:{' '}
                             <strong>{row.failingGrades ?? 0}</strong> · Missing docs:{' '}
-                            <strong>{row.missingRequirements ?? 0}</strong> · Absences:{' '}
+                            <strong>{row.missingRequirements ?? 0}</strong> · First-week absences:{' '}
                             <strong>{row.consecutiveUnexcusedAbsences ?? 0}</strong>
                           </td>
                           <td>

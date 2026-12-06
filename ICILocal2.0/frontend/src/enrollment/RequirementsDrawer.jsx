@@ -5,11 +5,11 @@ import { Link } from 'react-router';
 import { Failure, History, useResource } from '../EnrollmentWorkspace.jsx';
 import { Button, Drawer, Popover, ProgressMeter, StatusChip } from '../ui/components.jsx';
 import { downloadFile } from '../api/download.js';
-import { send } from './enrollmentApi.js';
+import { formatVoucherTag, send } from './enrollmentApi.js';
 import './requirements-drawer.css';
 
-const statusOptions = ['submitted', 'missing', 'pending', 'invalid'];
-const statusTone = { submitted: 'success', pending: 'attention', missing: 'blocked', invalid: 'blocked' };
+const statusOptions = ['submitted', 'verified', 'missing', 'pending', 'invalid'];
+const statusTone = { submitted: 'info', verified: 'success', pending: 'attention', missing: 'blocked', invalid: 'blocked' };
 const overallTone = { Complete: 'success', Incomplete: 'blocked', Pending: 'attention' };
 const label = value => (value ? value[0].toUpperCase() + value.slice(1) : '—');
 
@@ -145,6 +145,9 @@ export default function RequirementsDrawer({ id, onClose, onSaved }) {
   const workflow = data?.workflow;
   const checklist = workflow?.checklist;
   const summary = checklist?.summary;
+  const voucherCode = data?.voucher ?? checklist?.voucher ?? workflow?.voucherState?.code ?? null;
+  const voucherStatus = workflow?.voucherState?.status ?? checklist?.voucherStatus ?? null;
+  const voucherTag = formatVoucherTag(voucherCode, voucherStatus);
   const application = data ? { ...workflow.application, name: `${data.firstName} ${data.lastName}`, phone: workflow.application?.phone ?? data.phone, email: workflow.application?.email ?? data.email, guardians: data.profile?.guardians } : null;
 
   function saved(message) {
@@ -166,6 +169,7 @@ export default function RequirementsDrawer({ id, onClose, onSaved }) {
         <div>
           <p className="rq-name">{data.firstName} {data.lastName}</p>
           <p className="rq-muted">{label(data.category)}{data.lrn ? ` · LRN ${data.lrn}` : ''}</p>
+          {voucherTag && <div className="rq-voucher"><StatusChip tone={voucherTag.tone}>{voucherTag.label}</StatusChip></div>}
         </div>
         <Popover label="Contact for follow-up" align="end" className="rq-contact">
           <Contacts application={application} studentId={checklist.studentId} />
@@ -179,7 +183,7 @@ export default function RequirementsDrawer({ id, onClose, onSaved }) {
 
       {notice && <p className="notice" role="status">{notice}</p>}
       <h3 className="rq-heading">Credentials</h3>
-      <p className="rq-muted">Verify the original before marking it Submitted. Optional documents do not block completeness.</p>
+      <p className="rq-muted">Mark received credentials as Submitted and confirmed certificates (including vouchers) as Verified. Payment verification stays with Cashiering.</p>
       <ul className="rq-list">
         {checklist.items.map(item => <CredentialRow key={`${item.code}-${item.version}`} item={item} applicationId={checklist.applicationId} onSaved={saved} />)}
       </ul>

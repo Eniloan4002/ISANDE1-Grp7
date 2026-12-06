@@ -31,7 +31,7 @@ export const roleSections = [
         { path: '/academic/grade-approvals', label: 'Grade Approvals' },
         { path: '/academic/finalize-grades', label: 'Grade Finalization' },
         { path: '/academic/withdrawal-approvals', label: 'Withdrawal Approvals' },
-        { path: '/academic/daily-attendance', label: 'Daily Attendance' },
+        { path: '/academic/daily-attendance', label: 'First-Week Class Attendance' },
         { path: '/documents/official', label: 'Official Documents' },
       ] },
       { label: 'Reporting', pages: [
@@ -60,7 +60,7 @@ export const roleSections = [
       { path: '/academic/incomplete-grades', label: 'Incomplete Grades' },
       { path: '/academic/class-list', label: 'Assigned Classes' },
       { path: '/academic/progress-reports', label: 'Grade Corrections' },
-      { path: '/academic/daily-attendance', label: 'Daily Attendance' },
+      { path: '/academic/daily-attendance', label: 'First-Week Class Attendance' },
     ] }],
   },
   {

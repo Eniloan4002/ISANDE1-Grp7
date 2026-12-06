@@ -145,6 +145,32 @@ describe('Academic History master-detail (ICI2-103)', () => {
     show('/academic/registrar-records?studentId=99');
     expect(await screen.findByRole('alert')).toHaveTextContent('Student not found.');
   });
+
+  it('displays voucher verification status in the student record header and credentials tab (ICI2-114)', async () => {
+    apiRequest.mockImplementation(async path => {
+      if (path.startsWith('/api/academic/history/students?')) return { items: students, total: 2 };
+      if (path === '/api/academic/history/students/1') {
+        return {
+          ...history,
+          student: { ...history.student, voucherCode: 'QVR', voucherStatus: 'verified' },
+          credentials: {
+            ...history.credentials,
+            voucher: 'QVR',
+            voucherStatus: 'verified',
+            items: [
+              ...history.credentials.items,
+              { code: 'VOUCHER', name: 'Voucher / Subsidy Certificate', mandatory: false, status: 'verified' },
+            ],
+          },
+        };
+      }
+      throw new Error(`Unexpected request ${path}`);
+    });
+    show('/academic/registrar-records?studentId=1&tab=credentials');
+    const record = await screen.findByRole('article', { name: 'Academic record for Ana Santos' });
+    expect(within(record).getAllByText('QVR · Verified').length).toBeGreaterThanOrEqual(2);
+    expect(within(record).getByRole('row', { name: /Voucher \/ Subsidy Certificate/ })).toHaveTextContent('Verified');
+  });
 });
 
 describe('history helpers', () => {

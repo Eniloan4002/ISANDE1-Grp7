@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
 import './enrollment.css';
 import {useDebouncedValue,useResource,Failure,Pager} from '../EnrollmentWorkspace.jsx';
-import {send,referenceData as adaptReference,intakePayload,queueApplicant,applicantDetail,statusLabel} from './enrollmentApi.js';
+import {send,referenceData as adaptReference,intakePayload,queueApplicant,applicantDetail,statusLabel,formatVoucherTag,voucherStatusLabel,VOUCHER_STATUS_OPTIONS} from './enrollmentApi.js';
 import { StatusChip } from '../ui/components.jsx';
 import './queue.css';
 
@@ -82,15 +82,17 @@ function EnrollmentQueue({ referenceData, basePath, title }) {
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState('');
   const [program, setProgram] = useState('');
+  const [voucherStatus, setVoucherStatus] = useState('');
   const [campus, setCampus] = useState('');
   const [term, setTerm] = useState('');
   const [page, setPage] = useState(0);
   const effectiveSearch = useDebouncedValue(search);
   const params = new URLSearchParams({ page: String(page), size: '25', search: effectiveSearch, status, campusId: campus, termId: term, programId: program });
+  if (voucherStatus) params.set('voucherStatus', voucherStatus);
   const directory = useResource(`/api/enrollment/applications?${params}`);
   const rows = (directory.data?.items ?? []).map(queueApplicant);
   const filter = setter => event => { setter(event.target.value); setPage(0); };
-  const clear = () => { setSearch(''); setStatus(''); setProgram(''); setCampus(''); setTerm(''); setPage(0); };
+  const clear = () => { setSearch(''); setStatus(''); setProgram(''); setVoucherStatus(''); setCampus(''); setTerm(''); setPage(0); };
 
   return <div className="enrollment-workspace eq-screen">
     <header className="eq-header">
@@ -115,20 +117,23 @@ function EnrollmentQueue({ referenceData, basePath, title }) {
         <label className="eq-search">Search applicants<input type="search" value={search} onChange={filter(setSearch)} placeholder="Name, application ID or LRN" /></label>
         <label>Program<select value={program} onChange={filter(setProgram)}><option value="">All programs</option>{referenceData.specializations.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
         <label>Status<select value={status} onChange={filter(setStatus)}><option value="">All statuses</option>{statuses.map(value => <option key={value} value={value}>{statusLabel(value)}</option>)}</select></label>
+        <label>Voucher status<select value={voucherStatus} onChange={filter(setVoucherStatus)}><option value="">All voucher statuses</option>{VOUCHER_STATUS_OPTIONS.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}</select></label>
         <p className="eq-total" aria-live="polite">{directory.data?.total ?? 0} matching</p>
       </div>
       <Failure error={directory.error} reload={directory.reload} />
       {directory.loading && <p role="status" className="eq-loading">Loading applications…</p>}
       {!directory.loading && !directory.error && (rows.length
         ? <div className="eq-table-wrap"><table className="eq-table">
-          <thead><tr><th scope="col">Applicant</th><th scope="col">Program</th><th scope="col">Submitted</th><th scope="col">Documents</th><th scope="col">Status</th><th scope="col"><span className="eq-hidden">Next step</span></th></tr></thead>
+          <thead><tr><th scope="col">Applicant</th><th scope="col">Program</th><th scope="col">Submitted</th><th scope="col">Documents</th><th scope="col">Voucher</th><th scope="col">Status</th><th scope="col"><span className="eq-hidden">Next step</span></th></tr></thead>
           <tbody>{rows.map(applicant => {
             const step = nextStep(applicant);
+            const voucherTag = formatVoucherTag(applicant.voucher, applicant.voucherStatus);
             return <tr key={applicant.id}>
               <td data-label="Applicant"><div><strong>{applicant.lastName}, {applicant.firstName}</strong><small>{applicant.lrn ? `LRN ${applicant.lrn}` : 'No LRN'}</small></div></td>
               <td data-label="Program"><div><span className="eq-line">{applicant.strand}</span><small>{applicant.campus}</small></div></td>
               <td data-label="Submitted">{prettyDate(applicant.submittedAt)}</td>
               <td data-label="Documents"><DocumentsMeter applicant={applicant} /></td>
+              <td data-label="Voucher">{voucherTag ? <StatusChip tone={voucherTag.tone}>{voucherTag.label}</StatusChip> : '—'}</td>
               <td data-label="Status"><StatusChip tone={chipTone[applicant.statusCode] ?? 'neutral'}>{applicant.status}</StatusChip></td>
               <td className="eq-action"><Link className="ui-btn ui-btn-secondary" to={applicantUrl(basePath, applicant.id)}
                 aria-label={`${step}: ${applicant.firstName} ${applicant.lastName}`}>{step}</Link></td>
@@ -326,7 +331,7 @@ function ApplicantDetails({ applicant, basePath, preview, onReviewed }) {
 
   const sections = [
     { title: 'Personal information', fields: [['Full name', fullName(applicant)], ['Application ID', applicant.applicationNumber], ['LRN', applicant.lrn || 'Not provided'], ['Date of birth', prettyDate(applicant.birthDate)], ['Sex', applicant.sex || 'Not provided'], ['Contact number', applicant.phone || 'Not provided'], ['Email', applicant.email || 'Not provided']] },
-    { title: 'Enrollment preferences', fields: [['Campus', applicant.campus], ['Academic term', applicant.term || 'Not provided'], ['Program', applicant.program], ['Track', applicant.track], ['Strand / specialization', applicant.strand], ['Applicant category', applicant.category], ['Voucher classification', applicant.voucher]] },
+    { title: 'Enrollment preferences', fields: [['Campus', applicant.campus], ['Academic term', applicant.term || 'Not provided'], ['Program', applicant.program], ['Track', applicant.track], ['Strand / specialization', applicant.strand], ['Applicant category', applicant.category], ['Voucher classification', applicant.voucher], ['Voucher status', applicant.voucherStatus ? voucherStatusLabel(applicant.voucherStatus) : 'Not recorded']] },
     { title: 'Previous school and family contact', fields: [
       ['Junior high / previous school', applicant.previousSchool || 'Not provided'],
       ['Parent / guardian contacts', applicant.guardians?.length
@@ -343,6 +348,10 @@ function ApplicantDetails({ applicant, basePath, preview, onReviewed }) {
     <section className="enrollment-detail-status" aria-label="Application status">
       <span className={`status status-${statusTone(applicant.status)}`}>{applicant.status}</span>
       <span className={`status ${applicant.requirements === 'Complete' ? 'status-success' : 'status-warning'}`}>Requirements {applicant.requirements.toLowerCase()}</span>
+      {formatVoucherTag(applicant.voucher, applicant.voucherStatus) && (() => {
+        const tag = formatVoucherTag(applicant.voucher, applicant.voucherStatus);
+        return <StatusChip tone={tag.tone}>Voucher: {tag.label}</StatusChip>;
+      })()}
       {applicant.duplicate && <span className="status status-danger">Possible duplicate — review needed</span>}
     </section>
     <div className="enrollment-detail-grid">{sections.map(section => <section className="panel enrollment-panel" key={section.title}>

@@ -11,6 +11,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 import ph.edu.ici.auth.AccessPolicy;
 import ph.edu.ici.auth.StaffIdentity;
+import ph.edu.ici.notifications.NotificationService;
 import static ph.edu.ici.academic.GradingWindowController.*;
 
 /** Registrar controls; section then ordered offering locks serialize with teacher writes. */
@@ -18,7 +19,8 @@ import static ph.edu.ici.academic.GradingWindowController.*;
 public class GradingWindowService {
     private final NamedParameterJdbcTemplate db;
     private final AccessPolicy access;
-    public GradingWindowService(NamedParameterJdbcTemplate db,AccessPolicy access){this.db=db;this.access=access;}
+    private final NotificationService notifications;
+    public GradingWindowService(NamedParameterJdbcTemplate db,AccessPolicy access,NotificationService notifications){this.db=db;this.access=access;this.notifications=notifications;}
     private ResponseStatusException error(HttpStatus status,String message){return new ResponseStatusException(status,message);}
     private long actor(){return ((StaffIdentity)SecurityContextHolder.getContext().getAuthentication().getPrincipal()).userId();}
     private void audit(){db.queryForObject("SELECT set_config('app.actor_id',:actor,true)",Map.of("actor",Long.toString(actor())),String.class);}
@@ -146,6 +148,7 @@ public class GradingWindowService {
                 ON CONFLICT(class_id,grading_period_id) DO UPDATE SET grade_revision=EXCLUDED.grade_revision,
                     approved_by=EXCLUDED.approved_by,approved_at=EXCLUDED.approved_at
                 """,Map.of("classId",classId,"period",periodId,"revision",row.get("revision"),"actor",actor()));
+            notifications.notifySubjectGradeApproved(sectionId,periodId,classId,input.reason());
         }
         return detail(sectionId,periodId);
     }
@@ -202,6 +205,7 @@ public class GradingWindowService {
                 new MapSqlParameterSource("deadline",input.deadline()),Boolean.class));
         if(past)throw error(HttpStatus.BAD_REQUEST,"Deadline must be in the future. Use the lock action to close grading now.");
         persist(sectionId,periodId,window,input.deadline(),input.reason(),false,false);
+        notifications.notifyGradeDeadlineSet(sectionId,periodId,input.deadline(),input.reason());
         return detail(sectionId,periodId);
     }
 
