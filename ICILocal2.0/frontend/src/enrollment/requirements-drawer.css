@@ -8,6 +8,7 @@ dialog.ui-drawer.rq-drawer { width: min(560px, 100%); }
 .rq-heading { margin: 4px 0 0; font-size: 15px; }
 
 .rq-who { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.rq-voucher { margin-top: 6px; }
 .rq-contact .ui-popover-panel { width: min(320px, calc(100vw - 48px)); }
 .rq-contacts { display: grid; gap: 8px; font-size: 14px; }
 .rq-contacts h3 { margin: 0; font-size: 14px; }

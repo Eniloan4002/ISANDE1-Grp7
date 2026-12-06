@@ -186,10 +186,10 @@ export default function GuidancePolicyPanel({
                 <dd>{policy.failingBelow != null ? `${policy.failingBelow}` : 'Not set'}</dd>
               </div>
               <div>
-                <dt>Consecutive unexcused absences</dt>
+                <dt>First-week unexcused absences</dt>
                 <dd>
                   {policy.consecutiveAbsences != null
-                    ? `${policy.consecutiveAbsences} school day(s)`
+                    ? `${policy.consecutiveAbsences} day(s)`
                     : 'Not set'}
                 </dd>
               </div>
@@ -217,7 +217,7 @@ export default function GuidancePolicyPanel({
                     />
                   </div>
                   <div>
-                    <label htmlFor="policy-consecutive-absences">Consecutive absences (days)</label>
+                    <label htmlFor="policy-consecutive-absences">First-week unexcused absences (days)</label>
                     <input
                       id="policy-consecutive-absences"
                       type="number"

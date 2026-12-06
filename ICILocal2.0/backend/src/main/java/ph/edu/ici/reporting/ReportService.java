@@ -37,8 +37,8 @@ public class ReportService {
             JOIN academic_years y ON y.id=t.academic_year_id JOIN programs p ON p.id=e.program_id
             LEFT JOIN sections s ON s.id=e.section_id
             CROSS JOIN LATERAL (
-              SELECT count(*) FILTER (WHERE coalesce(ar.status,'missing')<>'submitted') AS missing,
-                     coalesce(string_agg(rt.name,', ' ORDER BY rt.code) FILTER (WHERE coalesce(ar.status,'missing')<>'submitted'),'') AS names
+              SELECT count(*) FILTER (WHERE coalesce(ar.status,'missing') NOT IN ('submitted','verified')) AS missing,
+                     coalesce(string_agg(rt.name,', ' ORDER BY rt.code) FILTER (WHERE coalesce(ar.status,'missing') NOT IN ('submitted','verified')),'') AS names
               FROM requirement_types rt LEFT JOIN application_requirements ar ON ar.requirement_code=rt.code AND ar.application_id=e.application_id
               WHERE rt.mandatory
             ) req WHERE e.campus_id IN (:scope)

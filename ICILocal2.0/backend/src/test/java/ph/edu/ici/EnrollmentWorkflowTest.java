@@ -61,7 +61,54 @@ class EnrollmentWorkflowTest {
         assertThat(((Number)row.get("requirementsMandatory")).longValue()).as("documents meter total").isPositive();assertThat(row.get("requirementsSubmitted")).as("a complete checklist has every mandatory credential submitted").isEqualTo(row.get("requirementsMandatory"));
         assertThat(call(HttpMethod.GET,base+"&campusId="+other,null).getBody().get("total")).isEqualTo(0);
         assertThat((List)call(HttpMethod.GET,base+"&size=1&page=1",null).getBody().get("items")).isEmpty();
-        for(String suffix:List.of("&size=101","&page=-1","&requirementsStatus=unknown","&status=unknown"))assertThat(call(HttpMethod.GET,base+suffix,null).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        for(String suffix:List.of("&size=101","&page=-1","&requirementsStatus=unknown","&status=unknown","&voucherStatus=unknown"))assertThat(call(HttpMethod.GET,base+suffix,null).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+    }
+    @Test void voucherStatusFilteringConfirmationRuleAndStudentRecordReflectVoucherState(){
+        long voucherApp=application(campus);
+        long regularApp=application(campus);
+        db.update("UPDATE applications SET voucher_code='QVR' WHERE id=?",voucherApp);
+        db.update("UPDATE applications SET voucher_code='REGULAR' WHERE id=?",regularApp);
+        db.update("UPDATE students SET voucher_code='QVR' WHERE id=(SELECT student_id FROM applications WHERE id=?)",voucherApp);
+        ready(voucherApp);
+        ready(regularApp);
+
+        String base="/api/enrollment/applications?termId="+term;
+        var pendingPage=call(HttpMethod.GET,base+"&voucherStatus=pending",null).getBody();
+        assertThat((List<Map>)pendingPage.get("items")).anyMatch(row->((Number)row.get("id")).longValue()==voucherApp&&"QVR".equals(row.get("voucher"))&&"pending".equals(row.get("voucherStatus")));
+        var regularPage=call(HttpMethod.GET,base+"&voucherStatus=not_applicable",null).getBody();
+        assertThat((List<Map>)regularPage.get("items")).anyMatch(row->((Number)row.get("id")).longValue()==regularApp&&"REGULAR".equals(row.get("voucher"))&&"not_applicable".equals(row.get("voucherStatus")));
+
+        // An explicitly invalid voucher blocks enrollment confirmation until corrected.
+        assertThat(call(HttpMethod.PUT,path(voucherApp)+"/requirements/VOUCHER",Map.of("status","invalid","version",0,"notes","Expired certificate")).getStatusCode()).isEqualTo(HttpStatus.OK);
+        Map blockedDetail=detail(voucherApp);
+        assertThat(blockedDetail.get("canConfirm")).isEqualTo(false);
+        assertThat((List<String>)blockedDetail.get("blockers")).anyMatch(msg->msg.contains("invalid voucher"));
+        assertThat(((Map)blockedDetail.get("voucherState"))).containsEntry("code","QVR").containsEntry("status","invalid").containsEntry("verified",false);
+        assertThat(confirm(voucherApp,0).getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+
+        // Marking VOUCHER as submitted then verified unblocks confirmation and shows up in queue & student record.
+        assertThat(call(HttpMethod.PUT,path(voucherApp)+"/requirements/VOUCHER",Map.of("status","submitted","version",1,"notes","Replacement submitted")).getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(call(HttpMethod.PUT,path(voucherApp)+"/requirements/VOUCHER",Map.of("status","verified","version",2,"notes","Verified QVR certificate")).getStatusCode()).isEqualTo(HttpStatus.OK);
+
+        var verifiedPage=call(HttpMethod.GET,base+"&voucherStatus=verified",null).getBody();
+        assertThat((List<Map>)verifiedPage.get("items")).hasSize(1).first().satisfies(row->{
+            assertThat(((Number)row.get("id")).longValue()).isEqualTo(voucherApp);
+            assertThat(row.get("voucher")).isEqualTo("QVR");
+            assertThat(row.get("voucherStatus")).isEqualTo("verified");
+        });
+
+        Map readyDetail=detail(voucherApp);
+        assertThat(readyDetail.get("canConfirm")).isEqualTo(true);
+        assertThat(((Map)readyDetail.get("voucherState"))).containsEntry("code","QVR").containsEntry("status","verified").containsEntry("verified",true);
+        assertThat(confirm(voucherApp,0).getStatusCode()).isEqualTo(HttpStatus.OK);
+
+        long studentId=db.queryForObject("SELECT student_id FROM applications WHERE id=?",Long.class,voucherApp);
+        Map studentRecord=call(HttpMethod.GET,"/api/students/"+studentId,null).getBody();
+        assertThat(studentRecord).containsEntry("voucher_code","QVR").containsEntry("voucher_status","verified");
+
+        Map history=call(HttpMethod.GET,"/api/academic/history/students/"+studentId,null).getBody();
+        assertThat((Map)history.get("student")).containsEntry("voucherCode","QVR").containsEntry("voucherStatus","verified");
+        assertThat((Map)history.get("credentials")).containsEntry("voucher","QVR").containsEntry("voucherStatus","verified");
     }
     @Test void confirmationChecksEveryGateAndDoesNotWriteOnFailure(){
         assertThat(detail(app).get("canConfirm")).isEqualTo(false);
@@ -234,6 +281,11 @@ class EnrollmentWorkflowTest {
         var file=new org.springframework.core.io.ByteArrayResource(bytes){
             @Override public String getFilename(){return "fictional-qa.pdf";}
         };
+        var captcha=rest.getForObject("/api/public/enrollment/captcha",Map.class);
+        String[] expr=captcha.get("prompt").toString().replace("What is ","").replace("?","").trim().split(" ");
+        int solved=expr[1].equals("+")?Integer.parseInt(expr[0])+Integer.parseInt(expr[2]):Integer.parseInt(expr[0])-Integer.parseInt(expr[2]);
+        input.put("captchaToken",captcha.get("token"));
+        input.put("captchaAnswer",Integer.toString(solved));
         var json=new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(input);
         var parts=new org.springframework.util.LinkedMultiValueMap<String,Object>();
         parts.add("application",json);

@@ -10,20 +10,31 @@ export const DEFAULT_REQUIREMENT_TYPES = [
   { code: 'FORM137', name: 'Form 137 / Report Card', mandatory: true },
   { code: 'COMPLETION', name: 'Certificate of Completion', mandatory: true },
   { code: 'GOOD_MORAL', name: 'Certificate of Good Moral Character', mandatory: true },
+  { code: 'VOUCHER', name: 'Voucher / Subsidy Certificate', mandatory: false },
 ];
 
 function unwrapError(original) {
   if (original?.code === 'ERR_CANCELED' || original?.name === 'AbortError') {
     throw new DOMException('Request canceled', 'AbortError');
   }
+  const status = original?.response?.status;
   const data = original?.response?.data;
+  const retryHeader = original?.response?.headers?.['retry-after'] ?? original?.response?.headers?.get?.('retry-after');
+  const retryAfterSeconds = retryHeader ? Number.parseInt(String(retryHeader), 10) : null;
+  let message = data?.detail;
+  if (!message && status === 429) {
+    message = Number.isFinite(retryAfterSeconds)
+      ? `Too many submission attempts. Please wait ${retryAfterSeconds} second(s) and try again.`
+      : 'Too many submission attempts. Please wait a moment and try again.';
+  }
   const error = new Error(
-    data?.detail ||
+    message ||
       (original?.response
         ? 'The request could not be completed. Please review your details and try again.'
         : 'The enrollment service is unavailable. Check your connection and try again.')
   );
-  error.status = original?.response?.status;
+  error.status = status;
+  error.retryAfterSeconds = Number.isFinite(retryAfterSeconds) ? retryAfterSeconds : null;
   error.fields = data?.errors || {};
   throw error;
 }
@@ -37,9 +48,24 @@ export async function loadPortalReferenceData(signal) {
   }
 }
 
+export async function loadPortalCaptcha(signal) {
+  try {
+    const response = await api.get('/public/enrollment/captcha', { signal });
+    return response.data;
+  } catch (error) {
+    unwrapError(error);
+  }
+}
+
 export async function submitEnrollmentApplication(payload, attachedFiles = {}) {
   const formData = new FormData();
   formData.append('application', JSON.stringify(payload));
+  if (payload?.captchaToken) {
+    formData.append('captchaToken', payload.captchaToken);
+  }
+  if (payload?.captchaAnswer) {
+    formData.append('captchaAnswer', payload.captchaAnswer);
+  }
   for (const [code, file] of Object.entries(attachedFiles)) {
     if (file) {
       formData.append('documentCodes', code);

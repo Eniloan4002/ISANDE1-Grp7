@@ -79,23 +79,30 @@ public class EnrollmentService {
         JOIN academic_terms t ON t.id=a.term_id JOIN academic_years y ON y.id=t.academic_year_id
         LEFT JOIN students st ON st.id=a.student_id
         LEFT JOIN enrollments e ON e.application_id=a.id LEFT JOIN sections s ON s.id=e.section_id
+        LEFT JOIN application_requirements vreq ON vreq.application_id=a.id AND vreq.requirement_code='VOUCHER'
         CROSS JOIN LATERAL (
           SELECT CASE WHEN count(*) FILTER(WHERE rt.mandatory)=0 THEN 'Pending'
-            WHEN count(*) FILTER(WHERE rt.mandatory AND coalesce(ar.status,'pending')<>'submitted')=0 THEN 'Complete'
+            WHEN count(*) FILTER(WHERE rt.mandatory AND coalesce(ar.status,'pending') NOT IN ('submitted','verified'))=0 THEN 'Complete'
             WHEN count(*) FILTER(WHERE rt.mandatory AND ar.status IN ('missing','invalid'))>0 THEN 'Incomplete' ELSE 'Pending' END AS status,max(ar.updated_at) AS updated_at,
-            count(*) FILTER(WHERE rt.mandatory) AS mandatory,count(*) FILTER(WHERE rt.mandatory AND ar.status='submitted') AS submitted
+            count(*) FILTER(WHERE rt.mandatory) AS mandatory,count(*) FILTER(WHERE rt.mandatory AND ar.status IN ('submitted','verified')) AS submitted
           FROM requirement_types rt LEFT JOIN application_requirements ar ON ar.requirement_code=rt.code AND ar.application_id=a.id
         ) creds
         """;
+    private static final String VOUCHER_STATUS_EXPR="coalesce(vreq.status, CASE WHEN a.voucher_code IN ('QVR','ESC','ALS') THEN 'pending' ELSE 'not_applicable' END)";
     @Transactional(readOnly=true,isolation=Isolation.REPEATABLE_READ)
     public Map<String,Object> applications(String search,Long campus,Long term,Long program,String completeness,String status,String district,String route,int page,int size){
-        return applications(search,campus,term,program,completeness,status,district,route,null,"",page,size);
+        return applications(search,campus,term,program,completeness,status,district,route,null,"","",page,size);
     }
     @Transactional(readOnly=true,isolation=Isolation.REPEATABLE_READ)
     public Map<String,Object> applications(String search,Long campus,Long term,Long program,String completeness,String status,String district,String route,Long section,String placement,int page,int size){
+        return applications(search,campus,term,program,completeness,status,district,route,section,placement,"",page,size);
+    }
+    @Transactional(readOnly=true,isolation=Isolation.REPEATABLE_READ)
+    public Map<String,Object> applications(String search,Long campus,Long term,Long program,String completeness,String status,String district,String route,Long section,String placement,String voucherStatus,int page,int size){
         paging(page,size);
         if(search.length()>200||district.length()>200||route.length()>200)throw error(HttpStatus.BAD_REQUEST,"Search values must be at most 200 characters.");
         if(!List.of("","placed","unplaced").contains(placement))throw error(HttpStatus.BAD_REQUEST,"Unknown placement filter.");
+        if(!List.of("","pending","submitted","verified","missing","invalid","not_applicable").contains(voucherStatus))throw error(HttpStatus.BAD_REQUEST,"Unknown voucher status filter.");
         if(!List.of("","Complete","Incomplete","Pending","Open").contains(completeness)||!List.of("","submitted","duplicate_flag","under_review","pre_enlisted","enrolled","rejected","withdrawn").contains(status))throw error(HttpStatus.BAD_REQUEST,"Unknown application or requirement status.");
         Map<String,Object> params=new HashMap<>();params.put("scope",scope());params.put("limit",size);params.put("offset",(long)page*size);
         String where=" WHERE a.campus_id IN (:scope)";
@@ -106,6 +113,7 @@ public class EnrollmentService {
         // ICI2-100 placement tabs: confirmed enrollments with or without a section.
         if(placement.equals("placed"))where+=" AND e.status='enrolled' AND e.section_id IS NOT NULL";
         else if(placement.equals("unplaced"))where+=" AND e.status='enrolled' AND e.section_id IS NULL";
+        if(!voucherStatus.isBlank()){where+=" AND "+VOUCHER_STATUS_EXPR+"=:voucherStatus";params.put("voucherStatus",voucherStatus);}
         if(!search.isBlank()){where+=" AND (strpos(lower(concat_ws(' ',a.application_number,a.first_name,a.last_name,a.lrn,st.student_number)),:search)>0)";params.put("search",search.trim().toLowerCase(Locale.ROOT));}
         // "Open" = still has credentials to collect (pending, missing or invalid) on an application that is still in play.
         if(completeness.equals("Open"))where+=" AND creds.status<>'Complete' AND a.status IN ('submitted','pre_enlisted','under_review','duplicate_flag')";
@@ -118,6 +126,8 @@ public class EnrollmentService {
               a.campus_id AS "campusId",c.name AS campus,a.term_id AS "termId",concat(y.label,' / ',t.name) AS term,
               a.program_id AS "programId",p.code AS program,a.status,a.version,
               a.first_name AS "firstName",a.middle_name AS "middleName",a.last_name AS "lastName",a.lrn,a.category,
+              a.voucher_code AS voucher,"""+VOUCHER_STATUS_EXPR+"""
+               AS "voucherStatus",
               a.submitted_at::date AS "submittedAt",a.updated_at AS "updatedAt",p.category AS "programCategory",
               CASE WHEN p.category='TVET' THEN 'TVET' WHEN p.code LIKE 'TVL_%' THEN 'TVL' ELSE 'ACADEMIC' END AS track,
               a.student_id AS "studentId",st.student_number AS "studentNumber",a.contact_phone AS phone,a.email,
@@ -134,12 +144,41 @@ public class EnrollmentService {
         for(var item:items)item.remove("_total");
         return Map.of("items",items,"total",total,"page",page,"size",size);
     }
-    private List<String> blockers(Map<String,Object> app,boolean complete,boolean present){
+    private Map<String,Object> voucherState(Map<String,Object> app,RequirementService.Checklist checklist){
+        String code=(String)app.get("voucher_code");
+        boolean applicable=RequirementService.isVoucherApplicable(code);
+        String status=checklist.voucherStatus();
+        var item=checklist.items().stream().filter(i->RequirementService.VOUCHER_CODE.equals(i.code())).findFirst().orElse(null);
+        String note;
+        if(!applicable&&"not_applicable".equals(status)){
+            note="REGULAR".equals(code)
+                ?"Paying student (REGULAR) — payment verification stays with Cashiering."
+                :"No voucher classification recorded; payment verification stays with Cashiering.";
+        }else{
+            note=switch(status){
+                case "verified" -> "Voucher certificate verified by registrar.";
+                case "submitted" -> "Voucher certificate submitted; pending registrar verification.";
+                case "invalid" -> "Voucher certificate marked invalid — resolve before confirming enrollment.";
+                case "missing" -> "Voucher certificate marked missing — follow up in Requirements.";
+                default -> "Voucher certificate pending submission and verification in Requirements.";
+            };
+        }
+        Map<String,Object> state=new LinkedHashMap<>();
+        state.put("code",code);
+        state.put("applicable",applicable);
+        state.put("status",status);
+        state.put("verified","verified".equals(status));
+        state.put("verifiedBy",item!=null?item.verifiedBy():null);
+        state.put("verifiedAt",item!=null?item.verifiedAt():null);
+        state.put("confirmationNote",note);
+        return state;
+    }
+    private List<String> blockers(Map<String,Object> app,boolean complete,boolean present,String voucherStatus){
         boolean active=app.get("student_id")==null||Boolean.TRUE.equals(db.queryForObject("SELECT active FROM students WHERE id=:id",Map.of("id",app.get("student_id")),Boolean.class));
         boolean duplicate=Boolean.TRUE.equals(db.queryForObject("SELECT EXISTS(SELECT 1 FROM duplicate_cases WHERE (application_id=:id OR matched_application_id=:id) AND status='open')",Map.of("id",app.get("id")),Boolean.class));
-        return blockers(app,complete,present,active,duplicate);
+        return blockers(app,complete,present,active,duplicate,voucherStatus);
     }
-    private List<String> blockers(Map<String,Object> app,boolean complete,boolean present,boolean active,boolean duplicate){
+    private List<String> blockers(Map<String,Object> app,boolean complete,boolean present,boolean active,boolean duplicate,String voucherStatus){
         List<String> result=new ArrayList<>();
         if(!"pre_enlisted".equals(app.get("status")))result.add("Application must be Pre-Enlisted.");
         if(app.get("student_id")==null)result.add("Link a verified student master record through intake first.");
@@ -147,11 +186,14 @@ public class EnrollmentService {
         if(!complete)result.add("Submit every mandatory credential.");
         if(!present)result.add("Record present orientation / first-week attendance.");
         if(duplicate)result.add("Resolve open duplicate cases first.");
+        if(RequirementService.isVoucherApplicable((String)app.get("voucher_code"))&&"invalid".equals(voucherStatus))
+            result.add("Resolve the invalid voucher certificate before confirming enrollment.");
         return result;
     }
     private Map<String,Object> assemble(Map<String,Object> app){
         long id=number(app,"id");
         var checklist=requirements.checklistForApplication(app);
+        var voucher=voucherState(app,checklist);
         var attendance=db.queryForList("SELECT attendance_date AS date,status,version,recorded_by AS \"recordedBy\",recorded_at AS \"recordedAt\" FROM orientation_attendance WHERE application_id=:id ORDER BY attendance_date DESC",Map.of("id",id));
         var flags=db.queryForMap("""
             SELECT EXISTS(SELECT 1 FROM orientation_attendance o LEFT JOIN enrollment_attendance_windows w
@@ -163,10 +205,12 @@ public class EnrollmentService {
             """,new org.springframework.jdbc.core.namedparam.MapSqlParameterSource().addValue("id",id).addValue("campus",app.get("campus_id")).addValue("term",app.get("term_id")).addValue("student",app.get("student_id")));
         boolean present=Boolean.TRUE.equals(flags.get("present"));
         var enrollment=db.queryForList("SELECT e.id,e.status,e.version,e.section_id AS \"sectionId\",s.name AS section,e.confirmed_at AS \"confirmedAt\",e.confirmed_by AS \"confirmedBy\" FROM enrollments e LEFT JOIN sections s ON s.id=e.section_id WHERE e.application_id=:id",Map.of("id",id));
-        var blockers=blockers(app,checklist.summary().credentialsComplete(),present,Boolean.TRUE.equals(flags.get("active")),Boolean.TRUE.equals(flags.get("duplicate")));
+        var blockers=blockers(app,checklist.summary().credentialsComplete(),present,Boolean.TRUE.equals(flags.get("active")),Boolean.TRUE.equals(flags.get("duplicate")),checklist.voucherStatus());
         Map<String,Object> result=new LinkedHashMap<>();
         var summary=new LinkedHashMap<String,Object>(Map.of("id",id,"applicationNumber",app.get("application_number"),"name",app.get("first_name")+" "+app.get("last_name"),"status",app.get("status"),"version",app.get("version"),"campusId",app.get("campus_id"),"termId",app.get("term_id"),"programId",app.get("program_id")));
-        summary.put("phone",app.get("contact_phone"));summary.put("email",app.get("email"));result.put("application",summary);
+        summary.put("phone",app.get("contact_phone"));summary.put("email",app.get("email"));
+        summary.put("voucher",app.get("voucher_code"));summary.put("voucherStatus",checklist.voucherStatus());
+        result.put("application",summary);result.put("voucherState",voucher);
         result.put("attendanceWindow",window(number(app,"campus_id"),number(app,"term_id")));result.put("attendance",attendance);result.put("attendancePresent",present);result.put("duplicateOpen",Boolean.TRUE.equals(flags.get("duplicate")));result.put("checklist",checklist);
         result.put("enrollment",enrollment.isEmpty()?null:enrollment.getFirst());result.put("blockers",blockers);result.put("canConfirm",blockers.isEmpty());return result;
     }
@@ -205,9 +249,10 @@ public class EnrollmentService {
     public Map<String,Object> confirm(long id,int expected){
         var app=application(id,true);policyLock(app);version(app,expected);
         if("enrolled".equals(app.get("status")))return assemble(app);
-        boolean complete=requirements.checklist(id).summary().credentialsComplete();
+        var checklist=requirements.checklist(id);
+        boolean complete=checklist.summary().credentialsComplete();
         boolean present=present(app);
-        var blockers=blockers(app,complete,present);
+        var blockers=blockers(app,complete,present,checklist.voucherStatus());
         if(!blockers.isEmpty())throw error(HttpStatus.CONFLICT,String.join(" ",blockers));
         // Lock the master identity so archive operations cannot race confirmation.
         var student=db.queryForList("SELECT active FROM students WHERE id=:id FOR UPDATE",Map.of("id",app.get("student_id"))).getFirst();

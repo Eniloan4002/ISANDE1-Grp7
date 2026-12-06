@@ -5,6 +5,7 @@ import { Link, NavLink, Outlet, useLocation } from 'react-router';
 import { useAuth } from '../auth/AuthContext.jsx';
 import { activeNavPath, navGroupsFor, roleSections } from '../routes/routeConfig.js';
 import { Icon } from '../ui/icons.jsx';
+import NotificationBell from '../notifications/NotificationBell.jsx';
 
 // Below this width the side panel collapses behind the menu button (ICI2-96).
 const NARROW = '(max-width: 900px)';
@@ -94,6 +95,7 @@ export function AppShell({ children }) {
         <button ref={toggle} className="menu-toggle" type="button" aria-label="Toggle navigation" aria-controls="primary-navigation" aria-expanded={isNarrow ? mobileOpen : true} onClick={() => setMobileOpen(value => !value)}><Icon name="menu" size={20} /></button>
         <div className="topbar-controls" ref={setSlot} />
         <div className="topbar-actions">
+          <NotificationBell />
           <span className="profile"><span className="profile-name">{userName || who.label}</span></span>
           <button className="sign-out" type="button" onClick={async () => { try { await logout(); setLogoutError(''); } catch (error) { setLogoutError('Sign-out could not be confirmed. ' + error.message); } }}>Sign out</button>
         </div>

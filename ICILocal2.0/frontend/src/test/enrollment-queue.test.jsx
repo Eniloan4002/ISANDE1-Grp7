@@ -102,4 +102,26 @@ describe('Enrollment Queue revamp (ICI2-97)', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Enrollment Queue' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'New applicant' })).toHaveAttribute('href', '/enrollment/intake');
   });
+
+  it('shows voucher status chips and filters the enrollment queue by voucher status (ICI2-114)', async () => {
+    const voucherRows = [
+      row(20, 'Lia', 'Reyes', { voucher: 'QVR', voucherStatus: 'verified' }),
+      row(21, 'Noel', 'Tan', { voucher: 'REGULAR', voucherStatus: 'not_applicable' }),
+    ];
+    const original = apiRequest.getMockImplementation();
+    apiRequest.mockImplementation(async path => {
+      if (path.startsWith('/api/enrollment/applications?') && !path.includes('size=1')) {
+        return { items: voucherRows, total: voucherRows.length };
+      }
+      return original(path);
+    });
+    show();
+    const lia = (await screen.findByText('Reyes, Lia')).closest('tr');
+    expect(within(lia).getByText('QVR · Verified')).toBeInTheDocument();
+    const noel = screen.getByText('Tan, Noel').closest('tr');
+    expect(within(noel).getByText('REGULAR · Cashiering')).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText('Voucher status'), { target: { value: 'verified' } });
+    await waitFor(() => expect(directoryCalls().some(path => path.includes('size=25') && path.includes('voucherStatus=verified'))).toBe(true));
+  });
 });

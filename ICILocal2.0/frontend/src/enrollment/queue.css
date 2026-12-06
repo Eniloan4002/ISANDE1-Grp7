@@ -20,7 +20,7 @@
 .eq-tile-count { font-size: 22px; line-height: 28px; font-weight: 700; font-variant-numeric: tabular-nums; }
 
 .eq-panel { border: 1px solid var(--line); border-radius: var(--radius-card); background: var(--surface); }
-.eq-toolbar { display: grid; grid-template-columns: minmax(220px, 2fr) minmax(160px, 1fr) minmax(160px, 1fr) auto; align-items: end; gap: 8px 12px; padding: 10px 14px; border-bottom: 1px solid var(--line); }
+.eq-toolbar { display: grid; grid-template-columns: minmax(200px, 1.8fr) repeat(3, minmax(140px, 1fr)) auto; align-items: end; gap: 8px 12px; padding: 10px 14px; border-bottom: 1px solid var(--line); }
 .eq-toolbar input, .eq-toolbar select { width: 100%; height: 36px; padding: 0 8px; }
 .eq-total { margin: 0; padding-bottom: 8px; color: var(--ink-2); font-size: 13px; white-space: nowrap; }
 .eq-loading { margin: 0; padding: 12px 14px; }

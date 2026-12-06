@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router';
 import { Failure, Pager, useDebouncedValue, useResource } from '../EnrollmentWorkspace.jsx';
 import { Drawer, StatusChip } from '../ui/components.jsx';
+import { formatVoucherTag, VOUCHER_STATUS_OPTIONS, voucherStatusLabel, voucherStatusTone } from './enrollmentApi.js';
 import '../academic/academic-screens.css';
 
 const requirementsTone = { Complete: 'success', Incomplete: 'blocked', Pending: 'attention' };
@@ -13,6 +14,8 @@ function Field({ label, children }) {
 function RecordDrawer({ row, onClose }) {
   const detail = useResource(`/api/intake/applications/${row.id}`);
   const guardians = detail.data?.profile?.guardians ?? [];
+  const voucherCode = detail.data?.voucher ?? row.voucher ?? null;
+  const voucherStatus = detail.data?.workflow?.voucherState?.status ?? detail.data?.workflow?.checklist?.voucherStatus ?? row.voucherStatus ?? null;
   return <Drawer open onClose={onClose} title={row.name}
     footer={row.studentId
       ? <Link className="ui-btn ui-btn-primary" to={`/academic/registrar-records?studentId=${row.studentId}`}>Open full academic history</Link>
@@ -29,7 +32,8 @@ function RecordDrawer({ row, onClose }) {
       <Field label="Requirements"><StatusChip tone={requirementsTone[row.requirementsStatus] || 'neutral'}>{row.requirementsStatus}</StatusChip></Field>
       <Field label="Phone">{row.phone}</Field>
       <Field label="Email">{row.email}</Field>
-      <Field label="Voucher">{detail.data?.voucher}</Field>
+      <Field label="Voucher">{voucherCode}</Field>
+      {voucherStatus && <Field label="Voucher status"><StatusChip tone={voucherStatusTone(voucherStatus)}>{voucherStatusLabel(voucherStatus)}</StatusChip></Field>}
     </dl>
     {detail.loading && <p role="status">Loading voucher and guardian details…</p>}
     <Failure error={detail.error} reload={detail.reload} />
@@ -50,6 +54,7 @@ export default function EnrollmentRecords() {
   const [term, setTerm] = useState('');
   const [program, setProgram] = useState('');
   const [section, setSection] = useState('');
+  const [voucherStatus, setVoucherStatus] = useState('');
   const [page, setPage] = useState(0);
   const [open, setOpen] = useState(null);
   const effectiveSearch = useDebouncedValue(search);
@@ -66,6 +71,7 @@ export default function EnrollmentRecords() {
   if (term) query.set('termId', term);
   if (program) query.set('programId', program);
   if (section) query.set('sectionId', section);
+  if (voucherStatus) query.set('voucherStatus', voucherStatus);
   const directory = useResource(`/api/enrollment/applications?${query}`);
   const rows = directory.data?.items ?? [];
 
@@ -104,6 +110,9 @@ export default function EnrollmentRecords() {
         <label>Section
           <select value={section} onChange={change(setSection)}><option value="">All sections</option>{sectionOptions.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select>
         </label>
+        <label>Voucher status
+          <select value={voucherStatus} onChange={change(setVoucherStatus)}><option value="">All voucher statuses</option>{VOUCHER_STATUS_OPTIONS.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}</select>
+        </label>
       </div>
     </section>
     <Failure error={directory.error} reload={directory.reload} />
@@ -113,15 +122,19 @@ export default function EnrollmentRecords() {
       : <section className="panel" aria-label="Enrolled students">
         <div className="setup-table-wrap">
           <table className="ac-table">
-            <thead><tr><th scope="col">Student</th><th scope="col">Program</th><th scope="col">Campus</th><th scope="col">Section</th><th scope="col">Requirements</th><th scope="col"><span className="sr-only">Actions</span></th></tr></thead>
-            <tbody>{rows.map(row => <tr key={row.id}>
-              <td data-label="Student"><strong>{row.name}</strong><small>{row.studentNumber || row.applicationNumber}</small></td>
-              <td data-label="Program">{row.program}</td>
-              <td data-label="Campus">{row.campus}</td>
-              <td data-label="Section">{row.section || <span className="ac-muted">Not placed</span>}</td>
-              <td data-label="Requirements"><StatusChip tone={requirementsTone[row.requirementsStatus] || 'neutral'}>{row.requirementsStatus}</StatusChip></td>
-              <td data-label="Actions" className="ac-actions"><button type="button" className="ui-btn ui-btn-secondary" onClick={() => setOpen(row)} aria-label={`View record for ${row.name}`}>View record</button></td>
-            </tr>)}</tbody>
+            <thead><tr><th scope="col">Student</th><th scope="col">Program</th><th scope="col">Campus</th><th scope="col">Section</th><th scope="col">Voucher</th><th scope="col">Requirements</th><th scope="col"><span className="sr-only">Actions</span></th></tr></thead>
+            <tbody>{rows.map(row => {
+              const voucherTag = formatVoucherTag(row.voucher, row.voucherStatus);
+              return <tr key={row.id}>
+                <td data-label="Student"><strong>{row.name}</strong><small>{row.studentNumber || row.applicationNumber}</small></td>
+                <td data-label="Program">{row.program}</td>
+                <td data-label="Campus">{row.campus}</td>
+                <td data-label="Section">{row.section || <span className="ac-muted">Not placed</span>}</td>
+                <td data-label="Voucher">{voucherTag ? <StatusChip tone={voucherTag.tone}>{voucherTag.label}</StatusChip> : <span className="ac-muted">—</span>}</td>
+                <td data-label="Requirements"><StatusChip tone={requirementsTone[row.requirementsStatus] || 'neutral'}>{row.requirementsStatus}</StatusChip></td>
+                <td data-label="Actions" className="ac-actions"><button type="button" className="ui-btn ui-btn-secondary" onClick={() => setOpen(row)} aria-label={`View record for ${row.name}`}>View record</button></td>
+              </tr>;
+            })}</tbody>
           </table>
         </div>
         <div className="ac-pager"><Pager page={page} total={directory.data?.total ?? 0} onChange={setPage} disabled={directory.loading} /></div>

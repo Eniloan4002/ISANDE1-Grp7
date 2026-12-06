@@ -33,10 +33,23 @@ const MOCK_CATALOG = {
   ],
 };
 
-function installCatalogAdapter(onSubmit) {
+function installCatalogAdapter(onSubmit, onCaptcha) {
+  let captchaCalls = 0;
   api.defaults.adapter = async config => {
     if (config.url === '/public/enrollment/reference-data') {
       return { status: 200, statusText: 'OK', headers: {}, config, data: MOCK_CATALOG };
+    }
+    if (config.url === '/public/enrollment/captcha') {
+      captchaCalls++;
+      const data = onCaptcha
+        ? await onCaptcha(captchaCalls)
+        : {
+            provider: 'self-hosted',
+            prompt: `What is ${6 + captchaCalls} + 4?`,
+            token: `signed-token-${captchaCalls}.sig`,
+            expiresAt: new Date(Date.now() + 300_000).toISOString(),
+          };
+      return { status: 200, statusText: 'OK', headers: {}, config, data };
     }
     if (config.url === '/public/enrollment/submissions' && config.method === 'post') {
       const responseData = onSubmit ? await onSubmit(config) : {
@@ -246,14 +259,21 @@ describe('Enrollment Submission (ICI2-68)', () => {
     expect(screen.getByText(/psa-birth\.pdf/i)).toBeInTheDocument();
     expect(screen.getByText('1 of 4 documents selected')).toBeInTheDocument();
 
-    // Submit application
+    // Wait for CAPTCHA challenge; submitting without an answer must be blocked
+    expect(await screen.findByText('What is 7 + 4?')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Submit application' }));
+    expect(screen.getByText(/Enter your answer to the verification challenge/i)).toBeInTheDocument();
+    expect(submittedFormData).toBeNull();
+
+    // Fill CAPTCHA answer and submit application
+    fireEvent.change(screen.getByLabelText('CAPTCHA answer'), { target: { value: '11' } });
     fireEvent.click(screen.getByRole('button', { name: 'Submit application' }));
 
     expect(await screen.findByRole('heading', { name: 'Enrollment Application Submitted' })).toBeInTheDocument();
     expect(screen.getByTestId('reference-number')).toHaveTextContent('APP-2026-8F4C21AA');
     expect(window.localStorage.getItem(DRAFT_STORAGE_KEY)).toBeNull();
 
-    // Verify FormData payload sent to backend
+    // Verify FormData payload sent to backend includes CAPTCHA token and answer
     expect(submittedFormData).toBeInstanceOf(FormData);
     const parsedApplication = JSON.parse(submittedFormData.get('application'));
     expect(parsedApplication.firstName).toBe('Ana');
@@ -262,7 +282,88 @@ describe('Enrollment Submission (ICI2-68)', () => {
     expect(parsedApplication.programId).toBe(10);
     expect(parsedApplication.learningModalities).toEqual(['Online']);
     expect(parsedApplication.guardians[0].fullName).toBe('Elena Santos');
+    expect(parsedApplication.captchaToken).toBe('signed-token-1.sig');
+    expect(parsedApplication.captchaAnswer).toBe('11');
+    expect(submittedFormData.get('captchaToken')).toBe('signed-token-1.sig');
+    expect(submittedFormData.get('captchaAnswer')).toBe('11');
     expect(submittedFormData.getAll('documentCodes')).toEqual(['PSA']);
     expect(submittedFormData.getAll('files')).toHaveLength(1);
+  });
+
+  it('surfaces HTTP 429 rate-limit responses with Retry-After and refreshes CAPTCHA', async () => {
+    installCatalogAdapter(config => {
+      throw {
+        config,
+        response: {
+          status: 429,
+          headers: { 'retry-after': '42' },
+          data: { detail: 'Too many enrollment submissions from your network. Please wait 42 second(s) and try again.' },
+        },
+      };
+    });
+
+    // Seed a saved draft directly at Step 6 to test throttled submission cleanly
+    window.localStorage.setItem(
+      DRAFT_STORAGE_KEY,
+      JSON.stringify({
+        step: 5,
+        maxStep: 5,
+        savedAt: new Date().toISOString(),
+        values: {
+          gradeLevel: 'Grade 11',
+          track: 'ACADEMIC',
+          programId: '10',
+          campusId: '1',
+          termId: '100',
+          category: 'new',
+          voucher: 'REGULAR',
+          learningModalities: [],
+          learningModalityOther: '',
+          lrnStatus: 'no',
+          psaBirthCertNo: '',
+          lrn: '',
+          lastName: 'Santos',
+          firstName: 'Ana',
+          middleName: '',
+          extensionName: '',
+          birthDate: '2009-05-14',
+          sex: 'Female',
+          phone: '09171234567',
+          email: 'ana@example.com',
+          indigenousPeople: 'no',
+          indigenousGroup: '',
+          motherTongue: '',
+          academicHonors: '',
+          streetAddress: '14 Mabini St.',
+          province: 'Lanao del Norte',
+          cityMunicipality: 'Iligan City',
+          barangay: 'Poblacion',
+          currentlyEnrolled: 'no',
+          previousSchool: '',
+          previousSchoolAddress: '',
+          previousSchoolId: '',
+          fatherName: '',
+          motherName: '',
+          guardianName: 'Elena Santos',
+          guardianRelationship: 'Mother',
+          guardianPhone: '09179876543',
+          referredBy: '',
+        },
+      })
+    );
+
+    render(
+      <MemoryRouter>
+        <EnrollmentSubmission />
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByText('What is 7 + 4?')).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('CAPTCHA answer'), { target: { value: '11' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Submit application' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(/wait 42 second/i);
+    // Challenge automatically refreshes after a failed/throttled attempt
+    expect(await screen.findByText('What is 8 + 4?')).toBeInTheDocument();
   });
 });

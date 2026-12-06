@@ -55,9 +55,15 @@ async function openClass() {
   fireEvent.change(screen.getByLabelText('Date'), { target: { value: '2026-06-01' } });
 }
 
-describe('Daily attendance', () => {
-  it('is routed for teachers and the registrar', () => {
-    expect(pages.find(page => page.path === '/academic/daily-attendance').allowedRoles).toEqual(['registrar', 'teacher']);
+describe('First-Week Class Attendance (ICI2-118)', () => {
+  it('is routed for teachers and the registrar with first-week scope wording', () => {
+    const route = pages.find(page => page.path === '/academic/daily-attendance');
+    expect(route.allowedRoles).toEqual(['registrar', 'teacher']);
+    expect(route.label).toBe('First-Week Class Attendance');
+    expect(pages.some(page => /daily attendance/i.test(page.label))).toBe(false);
+    render(<DailyAttendance />);
+    expect(screen.getByRole('heading', { level: 1, name: 'First-Week Class Attendance' })).toBeInTheDocument();
+    expect(screen.getByText(/prevent ghost students or invalid voucher claims/i)).toBeInTheDocument();
   });
 
   it('offers only school days on the calendar as dates', async () => {

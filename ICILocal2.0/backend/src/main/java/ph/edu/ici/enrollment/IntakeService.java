@@ -48,7 +48,7 @@ public class IntakeService {
               count(*) FILTER(WHERE a.status IN ('submitted','pre_enlisted','under_review','duplicate_flag') AND NOT (
                 EXISTS(SELECT 1 FROM requirement_types rt WHERE rt.mandatory) AND NOT EXISTS(
                   SELECT 1 FROM requirement_types rt LEFT JOIN application_requirements ar ON ar.requirement_code=rt.code AND ar.application_id=a.id
-                  WHERE rt.mandatory AND coalesce(ar.status,'pending')<>'submitted'))) AS "pendingRequirements"
+                  WHERE rt.mandatory AND coalesce(ar.status,'pending') NOT IN ('submitted','verified')))) AS "pendingRequirements"
             FROM applications a WHERE campus_id IN (:scope)
             """,Map.of("scope",scope()));
     }

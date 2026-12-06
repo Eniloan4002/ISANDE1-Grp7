@@ -6,6 +6,7 @@ import {
   clearSubmissionDraft,
   DEFAULT_REQUIREMENT_TYPES,
   formatFileSize,
+  loadPortalCaptcha,
   loadPortalReferenceData,
   loadSubmissionDraft,
   saveSubmissionDraft,
@@ -50,6 +51,7 @@ const REQUIREMENT_HINTS = {
   FORM137: 'Latest SF10 / Form 137 or Junior High School Report Card (SF9).',
   COMPLETION: 'Junior High School Certificate of Completion or Diploma.',
   GOOD_MORAL: 'Certificate of Good Moral Character from your previous school.',
+  VOUCHER: 'DepEd QVR, ESC, or ALS voucher / subsidy certificate (required only if applying under a voucher program).',
 };
 
 const INITIAL_VALUES = {
@@ -267,10 +269,38 @@ export default function EnrollmentSubmission({ standalone = false }) {
 
   const [attachedFiles, setAttachedFiles] = useState({});
   const [fileErrors, setFileErrors] = useState({});
+  const [captcha, setCaptcha] = useState(null);
+  const [captchaLoading, setCaptchaLoading] = useState(false);
+  const [captchaAnswer, setCaptchaAnswer] = useState('');
+  const [captchaError, setCaptchaError] = useState('');
+  const [captchaTick, setCaptchaTick] = useState(0);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState('');
   const [confirmation, setConfirmation] = useState(null);
   const [copiedRef, setCopiedRef] = useState(false);
+
+  // Load a fresh CAPTCHA challenge whenever the applicant reaches Step 6 or refreshes it.
+  useEffect(() => {
+    if (step !== STEPS.length - 1 || confirmation) return undefined;
+    const controller = new AbortController();
+    setCaptchaLoading(true);
+    setCaptchaError('');
+    setCaptchaAnswer('');
+    loadPortalCaptcha(controller.signal)
+      .then(data => {
+        if (!controller.signal.aborted) setCaptcha(data || null);
+      })
+      .catch(err => {
+        if (err?.name !== 'AbortError' && !controller.signal.aborted) {
+          setCaptcha(null);
+          setCaptchaError(err?.message || 'Unable to load verification challenge. Try refreshing.');
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setCaptchaLoading(false);
+      });
+    return () => controller.abort();
+  }, [step, captchaTick, confirmation]);
 
   // Restore any locally saved progress on initial mount.
   useEffect(() => {
@@ -490,6 +520,14 @@ export default function EnrollmentSubmission({ standalone = false }) {
       setSubmitError('Remove or replace invalid requirement files before submitting.');
       return;
     }
+    if (!captcha?.token) {
+      setCaptchaError('Verification challenge is not loaded yet. Click "New challenge" and try again.');
+      return;
+    }
+    if (captcha.provider !== 'turnstile' && !captchaAnswer.trim()) {
+      setCaptchaError('Enter your answer to the verification challenge before submitting.');
+      return;
+    }
 
     const guardians = buildGuardians(values);
     const payload = {
@@ -527,10 +565,13 @@ export default function EnrollmentSubmission({ standalone = false }) {
       previousSchoolId: values.previousSchoolId.trim() || null,
       referredBy: values.referredBy.trim() || null,
       guardians,
+      captchaToken: captcha.token,
+      captchaAnswer: captchaAnswer.trim(),
     };
 
     setSubmitting(true);
     setSubmitError('');
+    setCaptchaError('');
     try {
       const result = await submitEnrollmentApplication(payload, attachedFiles);
       clearSubmissionDraft();
@@ -540,6 +581,7 @@ export default function EnrollmentSubmission({ standalone = false }) {
       setCopiedRef(false);
     } catch (err) {
       setSubmitError(err?.message || 'Unable to submit your application right now. Please try again.');
+      setCaptchaTick(v => v + 1);
     } finally {
       setSubmitting(false);
     }
@@ -1556,6 +1598,56 @@ export default function EnrollmentSubmission({ standalone = false }) {
                       </dd>
                     </div>
                   </dl>
+                </div>
+
+                <div className="submission-captcha-box" aria-labelledby="captcha-heading">
+                  <div className="submission-captcha-head">
+                    <div>
+                      <h3 id="captcha-heading">Human Verification (CAPTCHA)</h3>
+                      <p className="field-help" style={{ margin: 0 }}>
+                        Complete this quick check to protect the enrollment portal from automated spam.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      className="button button-outline"
+                      disabled={captchaLoading || submitting}
+                      onClick={() => setCaptchaTick(v => v + 1)}
+                    >
+                      {captchaLoading ? 'Loading…' : 'New challenge'}
+                    </button>
+                  </div>
+
+                  {captchaLoading && <p role="status" className="field-help">Loading verification challenge…</p>}
+                  {!captchaLoading && captcha?.prompt && (
+                    <div className="submission-field">
+                      <label htmlFor="sub-captcha-answer">
+                        {captcha.prompt}
+                        <span className="submission-required">*</span>
+                      </label>
+                      <input
+                        id="sub-captcha-answer"
+                        type="text"
+                        inputMode="numeric"
+                        autoComplete="off"
+                        maxLength={16}
+                        placeholder="Enter the number"
+                        aria-label="CAPTCHA answer"
+                        aria-invalid={Boolean(captchaError)}
+                        value={captchaAnswer}
+                        disabled={submitting}
+                        onChange={event => {
+                          setCaptchaAnswer(event.target.value);
+                          setCaptchaError('');
+                        }}
+                      />
+                    </div>
+                  )}
+                  {captchaError && (
+                    <span className="field-error" role="alert">
+                      {captchaError}
+                    </span>
+                  )}
                 </div>
               </div>
             )}

@@ -136,7 +136,7 @@ public class OfficialDocumentService {
                     db.queryForObject("SELECT grade_level FROM sections WHERE id=?",String.class,e.get("section_id")));
             if("provisional".equals(e.get("status")))reasons.add("ENROLLMENT_NOT_CONFIRMED: Enrollment "+id+" is provisional.");
             var credentials=db.queryForList("SELECT rt.code,rt.name,coalesce(ar.status,'missing') AS status FROM requirement_types rt LEFT JOIN application_requirements ar ON ar.requirement_code=rt.code AND ar.application_id=? WHERE rt.mandatory ORDER BY rt.code",e.get("application_id"));
-            if(credentials.isEmpty()||credentials.stream().anyMatch(r->!"submitted".equals(r.get("status"))))reasons.add("MISSING_CREDENTIALS: All mandatory credentials must be verified for enrollment "+id+".");
+            if(credentials.isEmpty()||credentials.stream().anyMatch(r->!Set.of("submitted","verified").contains(r.get("status"))))reasons.add("MISSING_CREDENTIALS: All mandatory credentials must be verified for enrollment "+id+".");
             term.put("credentials",credentials);
             long classes=db.queryForObject("SELECT count(*) FROM class_memberships WHERE enrollment_id=?",Long.class,id);
             long periods=db.queryForObject("SELECT count(*) FROM grading_periods WHERE term_id=?",Long.class,e.get("term_id"));

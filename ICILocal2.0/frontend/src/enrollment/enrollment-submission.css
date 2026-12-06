@@ -443,6 +443,28 @@
   color: var(--brand-charcoal, #1d2d35);
 }
 
+.submission-captcha-box {
+  border: 1px solid #b5d6e6;
+  border-radius: 8px;
+  padding: 0.95rem;
+  background: #f4f9fc;
+  display: grid;
+  gap: 0.75rem;
+}
+
+.submission-captcha-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.submission-captcha-head h3 {
+  margin: 0 0 0.15rem;
+  font-size: 0.96rem;
+}
+
 /* Action bar (stacked full-width on phone) */
 .submission-actions {
   display: flex;
