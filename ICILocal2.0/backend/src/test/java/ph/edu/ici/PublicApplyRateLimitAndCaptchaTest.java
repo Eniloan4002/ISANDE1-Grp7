@@ -101,6 +101,22 @@ class PublicApplyRateLimitAndCaptchaTest {
         return Map.of("token", challenge.get("token").toString(), "answer", Integer.toString(solved));
     }
 
+    @Test
+    void captchaTokenDoesNotRevealTheAnswer() {
+        for (int i = 0; i < 25; i++) {
+            var solved = fetchSolvedCaptcha();
+            String token = solved.get("token");
+            String payload = new String(
+                java.util.Base64.getUrlDecoder().decode(token.substring(0, token.indexOf('.'))),
+                java.nio.charset.StandardCharsets.UTF_8);
+            String[] parts = payload.split(":");
+            assertThat(parts).hasSize(3);
+            // Third field is a keyed tag, not the plain number, so a bot cannot read the answer from the token.
+            assertThat(parts[2]).isNotEqualTo(solved.get("answer")).hasSizeGreaterThan(20);
+            assertThat(payload).doesNotEndWith(":" + solved.get("answer"));
+        }
+    }
+
     private ResponseEntity<Map> postJson(Map<String, Object> payload) {
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.APPLICATION_JSON);
@@ -135,8 +151,18 @@ class PublicApplyRateLimitAndCaptchaTest {
 
         assertThat(db.queryForObject("SELECT count(*) FROM applications", Long.class)).isEqualTo(before);
 
+        // 3b. A wrong guess burns the challenge: the correct answer on the same token is refused (no brute-forcing one token).
+        rateLimiter.reset();
+        Map<String, Object> retrySameToken = basePayload();
+        retrySameToken.put("captchaToken", solved.get("token"));
+        retrySameToken.put("captchaAnswer", solved.get("answer"));
+        var retryResp = postJson(retrySameToken);
+        assertThat(retryResp.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(retryResp.getBody().get("detail").toString()).containsIgnoringCase("already been used");
+
         // 4. Valid solved token succeeds (201), then replaying the same token fails (400)
         rateLimiter.reset();
+        solved = fetchSolvedCaptcha();
         Map<String, Object> valid = basePayload();
         valid.put("captchaToken", solved.get("token"));
         valid.put("captchaAnswer", solved.get("answer"));
