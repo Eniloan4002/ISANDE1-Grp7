@@ -6,6 +6,7 @@ import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 import java.util.Locale;
+import javax.net.ssl.SSLParameters;
 import javax.net.ssl.SSLSocket;
 import javax.net.ssl.SSLSocketFactory;
 import org.slf4j.Logger;
@@ -66,7 +67,8 @@ public class NotificationEmailSender {
             return new DeliveryResult("skipped", null);
         }
         if ("log".equals(mode)) {
-            LOG.info("[NotificationEmail] to={} subject=\"{}\" body=\"{}\"", cleanRecipient, cleanSubject, body);
+            // The body holds applicant names and application numbers, so it is never written to the application log.
+            LOG.info("[NotificationEmail] to={} subject=\"{}\" (body not logged)", maskAddress(cleanRecipient), cleanSubject);
             return new DeliveryResult("logged", null);
         }
         if (!"smtp".equals(mode)) {
@@ -96,6 +98,10 @@ public class NotificationEmailSender {
                 command(out, in, "STARTTLS", 220);
                 SSLSocketFactory factory = (SSLSocketFactory) SSLSocketFactory.getDefault();
                 SSLSocket tls = (SSLSocket) factory.createSocket(raw, smtpHost, smtpPort, true);
+                // Without this the certificate chain is checked but not the server name, so any valid certificate would be accepted.
+                SSLParameters tlsParameters = tls.getSSLParameters();
+                tlsParameters.setEndpointIdentificationAlgorithm("HTTPS");
+                tls.setSSLParameters(tlsParameters);
                 tls.startHandshake();
                 active = tls;
                 in = reader(active);
@@ -104,6 +110,9 @@ public class NotificationEmailSender {
             }
 
             if (!smtpUsername.isEmpty()) {
+                if (!mayAuthenticate(startTls, smtpHost)) {
+                    throw new IOException("Refusing to send SMTP credentials over an unencrypted connection to " + smtpHost + "; enable STARTTLS.");
+                }
                 command(out, in, "AUTH LOGIN", 334);
                 command(out, in, Base64.getEncoder().encodeToString(smtpUsername.getBytes(StandardCharsets.UTF_8)), 334);
                 command(out, in, Base64.getEncoder().encodeToString(smtpPassword.getBytes(StandardCharsets.UTF_8)), 235);
@@ -156,6 +165,20 @@ public class NotificationEmailSender {
         if (code != expected) {
             throw new IOException("SMTP expected " + expected + " but received " + code);
         }
+    }
+
+    /** {@code nora@example.org} becomes {@code n***@example.org}: enough to trace a delivery without storing the address in logs. */
+    static String maskAddress(String address) {
+        int at = address == null ? -1 : address.indexOf('@');
+        if (at < 1) return "***";
+        return address.charAt(0) + "***" + address.substring(at);
+    }
+
+    /** Credentials may only travel over an encrypted channel, or to a relay on this same machine. */
+    static boolean mayAuthenticate(boolean tlsActive, String host) {
+        if (tlsActive) return true;
+        String h = host == null ? "" : host.trim().toLowerCase(Locale.ROOT);
+        return h.equals("localhost") || h.equals("127.0.0.1") || h.equals("::1") || h.equals("[::1]");
     }
 
     private String sanitizeHeader(String value) {

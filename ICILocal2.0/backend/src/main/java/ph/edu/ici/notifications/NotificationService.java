@@ -218,10 +218,13 @@ public class NotificationService {
             // In-app + email alert for campus Registrars
             notifyCampusRole(campusId, "ROLE_REGISTRAR", "missing_requirement", title, message, link, "application_requirements", applicationId + ":" + requirementCode);
 
-            // Direct email alert to the applicant when an email address is on file
+            // Direct email alert to the applicant when an email address is on file. The registrar's internal note is
+            // deliberately left out: it may contain remarks about the document or the applicant that are not meant for them.
             String applicantEmail = (String) app.get("email");
             if (applicantEmail != null && !applicantEmail.isBlank()) {
-                dispatch(null, applicantEmail, campusId, "missing_requirement", title, message, null, "application_requirements", applicationId + ":" + requirementCode);
+                String applicantMessage = "Your application (" + app.get("application_number") + ") has " + requirementName
+                    + " marked " + status + ". Please contact the registrar's office to submit or correct it.";
+                dispatch(null, applicantEmail, campusId, "missing_requirement", title, applicantMessage, null, "application_requirements", applicationId + ":" + requirementCode);
             }
         } catch (Exception ex) {
             LOG.warn("Missing-requirement notification failed for application {}: {}", applicationId, ex.getMessage());
