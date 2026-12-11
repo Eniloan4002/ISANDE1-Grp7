@@ -63,6 +63,35 @@ class EnrollmentWorkflowTest {
         assertThat((List)call(HttpMethod.GET,base+"&size=1&page=1",null).getBody().get("items")).isEmpty();
         for(String suffix:List.of("&size=101","&page=-1","&requirementsStatus=unknown","&status=unknown","&voucherStatus=unknown"))assertThat(call(HttpMethod.GET,base+suffix,null).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
     }
+    @Test void missingVoucherBlocksConfirmationButPendingAndSubmittedDoNot(){
+        // ICI2-114 rule: missing or invalid blocks; pending and submitted do not; a REGULAR (paying) student is never affected.
+        long qvr=application(campus),regular=application(campus);
+        db.update("UPDATE applications SET voucher_code='QVR' WHERE id=?",qvr);
+        db.update("UPDATE applications SET voucher_code='REGULAR' WHERE id=?",regular);
+        db.update("UPDATE students SET voucher_code='QVR' WHERE id=(SELECT student_id FROM applications WHERE id=?)",qvr);
+        ready(qvr);ready(regular);
+
+        Map pending=detail(qvr);
+        assertThat(((Map)pending.get("voucherState"))).containsEntry("status","pending");
+        assertThat(pending.get("canConfirm")).isEqualTo(true);
+        assertThat(((Map)pending.get("voucherState")).get("confirmationNote").toString()).contains("can still be confirmed");
+
+        assertThat(call(HttpMethod.PUT,path(qvr)+"/requirements/VOUCHER",Map.of("status","missing","version",0,"notes","Not yet received")).getStatusCode()).isEqualTo(HttpStatus.OK);
+        Map missing=detail(qvr);
+        assertThat(missing.get("canConfirm")).isEqualTo(false);
+        assertThat((List<String>)missing.get("blockers")).anyMatch(msg->msg.contains("missing voucher certificate"));
+        var refused=confirm(qvr,0);
+        assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(refused.getBody().get("detail").toString()).contains("missing voucher certificate");
+
+        assertThat(call(HttpMethod.PUT,path(qvr)+"/requirements/VOUCHER",Map.of("status","submitted","version",1,"notes","Certificate received")).getStatusCode()).isEqualTo(HttpStatus.OK);
+        Map submitted=detail(qvr);
+        assertThat(((Map)submitted.get("voucherState"))).containsEntry("status","submitted");
+        assertThat(submitted.get("canConfirm")).isEqualTo(true);
+        assertThat(confirm(qvr,0).getStatusCode()).isEqualTo(HttpStatus.OK);
+
+        assertThat(detail(regular).get("canConfirm")).isEqualTo(true);
+    }
     @Test void voucherStatusFilteringConfirmationRuleAndStudentRecordReflectVoucherState(){
         long voucherApp=application(campus);
         long regularApp=application(campus);
