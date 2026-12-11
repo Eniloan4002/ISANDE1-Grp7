@@ -175,6 +175,14 @@ class NotificationSystemTest {
         );
         assertThat(applicantEmails).isEqualTo(1);
 
+        // The registrar sees the internal note; the applicant's email must not (ICI2-119 review).
+        assertThat(items).anyMatch(item -> String.valueOf(item.get("message")).contains("Bring original PSA copy"));
+        String applicantMessage = db.queryForObject(
+            "SELECT message FROM notifications WHERE recipient_user_id IS NULL AND recipient_email='applicant.nora@example.invalid' AND event_type='missing_requirement' ORDER BY id DESC LIMIT 1",
+            String.class
+        );
+        assertThat(applicantMessage).doesNotContain("Bring original PSA copy").contains("marked missing").contains("registrar's office");
+
         // Recipient isolation: teacher cannot mark registrar's notification read
         long notifId = ((Number) items.getFirst().get("id")).longValue();
         assertThat(call(HttpMethod.POST, "/api/notifications/" + notifId + "/read", null, teacherToken).getStatusCode())
