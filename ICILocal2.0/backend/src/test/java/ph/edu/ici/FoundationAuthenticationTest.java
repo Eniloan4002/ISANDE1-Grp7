@@ -49,6 +49,25 @@ class FoundationAuthenticationTest {
     }
     HttpHeaders bearer(String value){HttpHeaders headers=new HttpHeaders();headers.setBearerAuth(value);return headers;}
     Map period(Object term,String code,int sequence,String starts,String ends){return Map.of("termId",term,"code",code,"sequence",sequence,"startsOn",starts,"endsOn",ends);}
+    @Test void everyApiResponseCarriesTheBrowserSecurityHeaders(){
+        // ICI2-124: the same headers must appear on success, authentication failure and authorization failure responses.
+        var failedLogin=rest.postForEntity("/api/auth/login",Map.of("username","nobody-"+UUID.randomUUID(),"password","x"),Map.class);
+        var unauthenticated=rest.getForEntity("/api/auth/me",Map.class);
+        var ok=rest.exchange("/api/auth/me",HttpMethod.GET,new HttpEntity<>(bearer(token)),Map.class);
+        var forbidden=rest.exchange("/api/admin/accounts",HttpMethod.GET,new HttpEntity<>(bearer(token)),Map.class);
+        assertThat(ok.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(forbidden.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        for(var response:List.of(failedLogin,unauthenticated,ok,forbidden)){
+            var h=response.getHeaders();
+            assertThat(h.getFirst("X-Content-Type-Options")).isEqualTo("nosniff");
+            assertThat(h.getFirst("X-Frame-Options")).isEqualTo("DENY");
+            assertThat(h.getFirst("Content-Security-Policy")).contains("frame-ancestors 'none'").contains("base-uri 'none'").contains("form-action 'none'");
+            assertThat(h.getFirst("Referrer-Policy")).isEqualTo("no-referrer");
+            assertThat(h.getFirst("Permissions-Policy")).contains("camera=()").contains("microphone=()").contains("geolocation=()");
+            assertThat(h.getFirst("Strict-Transport-Security")).startsWith("max-age=31536000");
+            assertThat(h.getFirst("Cache-Control")).contains("no-store");
+        }
+    }
     @Test void registrarsCanReadButNotEditSetupWhileAdminsStillCan(){
         Map year=year(),term=term(year),subject=subject();
         assertThat(rest.exchange("/api/setup/subjects",HttpMethod.GET,new HttpEntity<>(bearer(token)),Object.class).getStatusCode()).isEqualTo(HttpStatus.OK);
