@@ -97,7 +97,8 @@ public class PublicCaptchaService {
 
         String nonce = UUID.randomUUID().toString();
         long expiresAtEpochSec = clock.instant().getEpochSecond() + ttlSeconds;
-        String payload = nonce + ":" + expiresAtEpochSec + ":" + expected;
+        // The token carries only a keyed tag of the answer, never the answer itself, so decoding the token reveals nothing (ICI2-110 review).
+        String payload = nonce + ":" + expiresAtEpochSec + ":" + answerTag(nonce, Integer.toString(expected));
         String encodedPayload = Base64.getUrlEncoder().withoutPadding().encodeToString(payload.getBytes(StandardCharsets.UTF_8));
         String signature = sign(encodedPayload);
         String token = encodedPayload + "." + signature;
@@ -171,14 +172,7 @@ public class PublicCaptchaService {
             );
         }
 
-        String expectedAnswer = parts[2];
-        if (!expectedAnswer.equals(rawAnswer.trim())) {
-            throw new ResponseStatusException(
-                HttpStatus.BAD_REQUEST,
-                "Incorrect CAPTCHA answer. Check the math prompt or request a new challenge."
-            );
-        }
-
+        // A challenge allows exactly one attempt: consume the nonce before checking the answer so a wrong guess cannot be retried against the same token.
         if (consumedNonces.size() >= MAX_CONSUMED_NONCES) {
             consumedNonces.entrySet().removeIf(entry -> entry.getValue() < nowSec);
         }
@@ -188,6 +182,22 @@ public class PublicCaptchaService {
                 "CAPTCHA challenge has already been used. Request a new challenge and try again."
             );
         }
+
+        String expectedTag = parts[2];
+        String providedTag = answerTag(nonce, rawAnswer.trim());
+        if (!MessageDigest.isEqual(
+            providedTag.getBytes(StandardCharsets.US_ASCII),
+            expectedTag.getBytes(StandardCharsets.US_ASCII)
+        )) {
+            throw new ResponseStatusException(
+                HttpStatus.BAD_REQUEST,
+                "Incorrect CAPTCHA answer. Request a new challenge and try again."
+            );
+        }
+    }
+
+    private String answerTag(String nonce, String answer) {
+        return sign("answer:" + nonce + ":" + answer);
     }
 
     private void verifyTurnstile(String token, String clientIp) {
