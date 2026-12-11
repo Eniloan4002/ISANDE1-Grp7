@@ -157,10 +157,10 @@ public class EnrollmentService {
         }else{
             note=switch(status){
                 case "verified" -> "Voucher certificate verified by registrar.";
-                case "submitted" -> "Voucher certificate submitted; pending registrar verification.";
+                case "submitted" -> "Voucher certificate submitted; pending registrar verification. Enrollment can still be confirmed.";
                 case "invalid" -> "Voucher certificate marked invalid — resolve before confirming enrollment.";
-                case "missing" -> "Voucher certificate marked missing — follow up in Requirements.";
-                default -> "Voucher certificate pending submission and verification in Requirements.";
+                case "missing" -> "Voucher certificate marked missing — resolve before confirming enrollment.";
+                default -> "Voucher certificate not yet submitted or verified (Requirements). Enrollment can still be confirmed; follow up before voucher claims are filed.";
             };
         }
         Map<String,Object> state=new LinkedHashMap<>();
@@ -186,8 +186,10 @@ public class EnrollmentService {
         if(!complete)result.add("Submit every mandatory credential.");
         if(!present)result.add("Record present orientation / first-week attendance.");
         if(duplicate)result.add("Resolve open duplicate cases first.");
-        if(RequirementService.isVoucherApplicable((String)app.get("voucher_code"))&&"invalid".equals(voucherStatus))
-            result.add("Resolve the invalid voucher certificate before confirming enrollment.");
+        // Voucher rule (ICI2-114): a voucher certificate marked missing or invalid blocks confirmation. Pending and submitted do not:
+        // certificates are often issued after enrollment, so the registrar keeps verifying them from the Requirements checklist.
+        if(RequirementService.isVoucherApplicable((String)app.get("voucher_code"))&&("invalid".equals(voucherStatus)||"missing".equals(voucherStatus)))
+            result.add("Resolve the "+voucherStatus+" voucher certificate before confirming enrollment.");
         return result;
     }
     private Map<String,Object> assemble(Map<String,Object> app){
