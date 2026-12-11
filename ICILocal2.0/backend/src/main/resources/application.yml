@@ -72,3 +72,10 @@ ici:
     secret: ${JWT_SECRET}
     issuer: ici-local
     ttl-minutes: ${JWT_TTL_MINUTES:15}
+    lockout:
+      max-failures: ${LOGIN_MAX_FAILURES:5}
+      window-minutes: ${LOGIN_FAILURE_WINDOW_MINUTES:15}
+      lock-minutes: ${LOGIN_LOCK_MINUTES:15}
+      ip-max-failures: ${LOGIN_IP_MAX_FAILURES:30}
+      ip-window-minutes: ${LOGIN_IP_WINDOW_MINUTES:15}
+      trust-forwarded-for: ${LOGIN_TRUST_FORWARDED_FOR:false}
